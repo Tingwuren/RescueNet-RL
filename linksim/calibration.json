@@ -1,0 +1,69 @@
+{
+  "generated": "2026-12-22",
+  "by": "python -m fidelity.calibrate",
+  "split": "calibration only",
+  "parameters": {
+    "cellular": {
+      "offset_db": -4.3725,
+      "slope_db": 7.6052,
+      "sigma_db": 6.2635
+    },
+    "adaptation": {
+      "alpha": 0.5038,
+      "gain_db": 10.0,
+      "sigma_se": 1.2647
+    },
+    "cellular_rtt": {
+      "base_ms": 4.7825,
+      "sr_period_ms": 50.0132,
+      "harq_probability": 0.1
+    },
+    "wifi": {
+      "p1m_dbm": -65.4384,
+      "exponent": 1.6457,
+      "sigma_db": 2.5284
+    },
+    "leo_rtt": {
+      "fixed_ms": 6.6569,
+      "queue_ms": 8.5986,
+      "remote_fraction": 0.12,
+      "remote_ms": 43.2178
+    },
+    "hf": {
+      "constant_db": -20.1383,
+      "fof2_scale": 11.7867,
+      "tau_day_h": 0.1747,
+      "tau_night_h": 5.7368,
+      "fof2_floor": 4.1438,
+      "scatter_db": -60.9641,
+      "absorption_scale": 0.3761,
+      "sigma_db": 9.364
+    }
+  },
+  "calibration_fit": {
+    "cellular": {
+      "n": 4335,
+      "rmse_db": 6.2635
+    },
+    "adaptation": {
+      "n": 2375,
+      "rmse_se": 1.2766
+    },
+    "cellular_rtt": {
+      "n": 1697
+    },
+    "wifi": {
+      "n": 3123,
+      "rmse_db": 2.5284
+    },
+    "leo_rtt": {
+      "n": 3949,
+      "probes": 56
+    },
+    "hf": {
+      "n": 480,
+      "spots": 5080380,
+      "rmse_db": 3.6932
+    }
+  }
+}

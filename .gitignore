@@ -75,3 +75,6 @@ ns-3.46.1/ns3_backend.log
 *.pid
 
 /video/
+
+# Fidelity tests: raw third-party downloads (extracts are committed)
+/fidelity/.cache/

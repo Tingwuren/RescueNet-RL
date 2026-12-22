@@ -1,0 +1,106 @@
+{
+  "cellular_chongqing": {
+    "authors": "Xu N. et al., CQUPT",
+    "licence": "CC BY 4.0",
+    "records": 9272,
+    "retrieved": "2026-12-22",
+    "sha256": "5d1f6a77ffef4f0b51c7dc790cbb8d71d4eb2b373d6276205cc9167730387704",
+    "title": "Chongqing 9 km² complex-terrain 5G macrocell survey (UAV + ground), 2025",
+    "url": "https://doi.org/10.5281/zenodo.20798431"
+  },
+  "cqi_valencia": {
+    "authors": "IMAGINE-B5G / UPV",
+    "licence": "CC BY 4.0",
+    "records": 5827,
+    "retrieved": "2026-12-22",
+    "sha256": "a8c5a7ab9b683dedc4f770ceab5aebf80eec5d38a99f813808637cb7fa171753",
+    "title": "Drive test in a private 5G n40 network, UPV Valencia, two handsets",
+    "url": "https://doi.org/10.5281/zenodo.18410980"
+  },
+  "hf_wspr": {
+    "authors": "WSPRnet contributors",
+    "licence": "open community data",
+    "records": 1503,
+    "regions": {
+      "europe": [
+        44,
+        56,
+        -2,
+        22
+      ],
+      "japan": [
+        30,
+        45,
+        128,
+        146
+      ]
+    },
+    "retrieved": "2026-12-22",
+    "sha256": {
+      "cal_europe.csv": "cf7119eaf27d671ee348b872e73c7c19bc2dfbfa6c93f278cfa3d9ff4b5112a4",
+      "cal_japan.csv": "b0dbb25510ecfb02710200786610e5da502a05d75b1e25bf499409e941a54a79",
+      "test_europe.csv": "180feaf1cc06b2f0e57f3a042002c69cc5d2949302594dd3e3625c7fdae0f884",
+      "test_japan.csv": "873c0693785ecd8be1bb58b311adb167d0db6d693574b5852de8a40fc38ea35e"
+    },
+    "spots": 9418326,
+    "title": "WSPRnet spots via wspr.live, 80 m and 40 m bands",
+    "url": "https://wspr.live",
+    "windows": {
+      "cal": [
+        "2026-11-01",
+        "2026-11-08"
+      ],
+      "test": [
+        "2026-12-08",
+        "2026-12-15"
+      ]
+    }
+  },
+  "leo_atlas": {
+    "authors": "RIPE NCC",
+    "licence": "RIPE Atlas terms (public built-in measurements)",
+    "probes": 111,
+    "records": 15482,
+    "retrieved": "2026-12-22",
+    "sha256": {
+      "cal_0.json": "6317fc7985512158d863c24da6e04a1c2d75406bbedd48220d248a1720da9ed5",
+      "cal_100.json": "f647eee817516c9143be7c73100c9b5003a1ce25d5fd58aba8032cd145f26d46",
+      "cal_125.json": "2bf18c045e1ea3fbf88fa02ec1752695f23817fa7e478e9c31c9286d6b9f0b8a",
+      "cal_25.json": "0103d08fe47d712e32f09f579d3153904c0771d0a8a3c17fabd204f7045ddf3a",
+      "cal_50.json": "afc9e364df1d7ebb1603d2f86a60e67152d2a0c7aa625159ee8b699e037a2bba",
+      "cal_75.json": "e69217d64bbd1de7fbb7e61a3db3e119a1bb074cd1345028cf3a21680db8a48b",
+      "probes.json": "9a6211ea0c905b744f2f715f1cfe13f99e5be348385db2742cd1b89485bb6b3e",
+      "test_0.json": "c65fd7fa69ff79879ca93f3c0653bb8e922728e31a3a9fc7dcc6ca40b93f9711",
+      "test_100.json": "b2f1ca9cdb0c5c57e73704dbf67d80648c52b8548bc20398594a39b22f7a7e99",
+      "test_125.json": "5bb56b4b804106a50170b3f57c6a27d1216e20871fbbfdfc4d3632b336aefb83",
+      "test_25.json": "605027d9665de2fe4af57e7ec09f74bfe3d3ac07ed96c97e0385fec8f19984cb",
+      "test_50.json": "86bb683ee2eb4bc261e0eead056c027fdeab8a81bdec82e499a987c1549c7511",
+      "test_75.json": "77172003c8a27d3de3eacc327de807b5d58fb7ea834f15573b8e8a42e2b2432f"
+    },
+    "title": "RIPE Atlas built-in traceroute from Starlink-connected probes",
+    "url": "https://atlas.ripe.net",
+    "windows": {
+      "cal": 1797811200,
+      "test": 1797897600
+    }
+  },
+  "rtt_malaga": {
+    "authors": "6G-SANDBOX / 6G-MOBKPI",
+    "licence": "CC BY 4.0",
+    "records": 9109,
+    "retrieved": "2026-12-22",
+    "sha256": "36b060bcc62aee4e0673955228a36a3161ef32ff8ea91a0d86a4ee780a56a3eb",
+    "skipped": [],
+    "title": "6G-MOBKPI: ICMP RTT over a 5G SA micro cell, Málaga",
+    "url": "https://doi.org/10.5281/zenodo.14635635"
+  },
+  "wifi_esp32": {
+    "authors": "Barral V. et al.",
+    "licence": "CC BY 4.0",
+    "records": 6262,
+    "retrieved": "2026-12-22",
+    "sha256": "ac557afa1f687589c3ebf5edb0c25658739732e7a3c73cad344e33dcdf0989db",
+    "title": "ESP32-S2 802.11mc outdoor ranging, RSSI against surveyed distance",
+    "url": "https://doi.org/10.5281/zenodo.25380410"
+  }
+}
