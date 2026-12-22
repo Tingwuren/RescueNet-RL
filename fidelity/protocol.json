@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "registered": "2026-12-22",
   "statement": "划分规则与合格线在查看任何留出测试数据之前确定；校准只使用 calibration 部分，判定只使用 test 部分。合格线依据标准文献取值，不随结果调整。",
   "exclusions": [
@@ -9,54 +9,164 @@
   ],
   "tests": {
     "cellular_coverage": {
-      "label": "蜂窝覆盖：参考信号接收功率", "mode": "蜂窝", "dataset": "cellular_chongqing", "unit": "dB",
-      "calibration": "300 m 棋盘格中 (row//10 + col//10) 为偶数的区块", "test": "奇数区块（空间上不重叠）",
+      "label": "蜂窝覆盖：参考信号接收功率",
+      "mode": "蜂窝",
+      "dataset": "cellular_chongqing",
+      "unit": "dB",
+      "calibration": "300 m 棋盘格中 (row//10 + col//10) 为偶数的区块",
+      "test": "奇数区块（空间上不重叠）",
       "filter": "水平距离 10–1500 m，单资源粒子功率 24 dBm，终端离地高度已知",
-      "criteria": {"bias_db": 3.0, "rmse_db": 8.0, "quantile_error_db": 4.0, "ceiling_ratio": 1.25},
+      "criteria": {
+        "bias_db": 3.0,
+        "rmse_db": 8.0,
+        "quantile_error_db": 4.0,
+        "ceiling_ratio": 1.25
+      },
       "basis": "TR 38.901 城区宏站 NLOS 阴影标准差为 6 dB，微站为 7.82 dB；RMSE 不超过 8 dB 即与信道固有起伏同量级"
     },
     "cellular_adaptation": {
-      "label": "蜂窝速率：信噪比到频谱效率", "mode": "蜂窝", "dataset": "cqi_valencia", "unit": "CQI",
-      "calibration": "第 1、2 次路测", "test": "第 3、4、6 次路测",
-      "criteria": {"bias_percent": 10.0, "mae_cqi": 1.5, "ceiling_ratio": 1.25},
+      "label": "蜂窝速率：信噪比到频谱效率",
+      "mode": "蜂窝",
+      "dataset": "cqi_valencia",
+      "unit": "CQI",
+      "calibration": "第 1、2 次路测",
+      "test": "第 3、4、6 次路测",
+      "criteria": {
+        "bias_percent": 10.0,
+        "mae_cqi": 1.5,
+        "ceiling_ratio": 1.25
+      },
       "basis": "CQI 相邻两级约对应 2 dB 信噪比差，1.5 级约为 3 dB"
     },
     "cellular_latency": {
-      "label": "蜂窝空口时延：往返时间", "mode": "蜂窝", "dataset": "rtt_malaga", "unit": "ms",
-      "calibration": "室内随机路线，20 B 与 100 B 小包", "test": "室外路线与室内矩形路线，20 B 与 100 B 小包",
-      "criteria": {"p50_percent": 20.0, "p90_percent": 20.0, "ks": 0.2},
+      "label": "蜂窝空口时延：往返时间",
+      "mode": "蜂窝",
+      "dataset": "rtt_malaga",
+      "unit": "ms",
+      "calibration": "室内随机路线，20 B 与 100 B 小包",
+      "test": "室外路线与室内矩形路线，20 B 与 100 B 小包",
+      "criteria": {
+        "p50_percent": 20.0,
+        "p90_percent": 20.0,
+        "ks": 0.2
+      },
       "basis": "时延按 20% 相对误差判定，KS 距离上限 0.2"
     },
     "wifi_signal": {
-      "label": "WiFi 信号：接收强度随距离衰减", "mode": "WiFi", "dataset": "wifi_esp32", "unit": "dB",
-      "calibration": "室外 20 MHz 测量", "test": "室外 40 MHz 测量",
-      "criteria": {"bias_db": 3.0, "rmse_db": 5.0, "ceiling_ratio": 1.25},
+      "label": "WiFi 信号：接收强度随距离衰减",
+      "mode": "WiFi",
+      "dataset": "wifi_esp32",
+      "unit": "dB",
+      "calibration": "室外 20 MHz 测量",
+      "test": "室外 40 MHz 测量",
+      "criteria": {
+        "bias_db": 3.0,
+        "rmse_db": 5.0,
+        "ceiling_ratio": 1.25
+      },
       "basis": "TR 38.901 街道微站 LOS 阴影标准差 4 dB；适用范围仅 1–20 m"
     },
     "satellite_latency": {
-      "label": "低轨卫星段时延：往返时间", "mode": "卫星", "dataset": "leo_atlas", "unit": "ms",
-      "calibration": "编号为偶数的探针，第一天", "test": "编号为奇数的探针，第二天（探针与日期均不重叠）",
-      "criteria": {"p50_percent": 15.0, "p90_percent": 25.0, "ks": 0.2},
+      "label": "低轨卫星段时延：往返时间",
+      "mode": "卫星",
+      "dataset": "leo_atlas",
+      "unit": "ms",
+      "calibration": "编号为偶数的探针，第一天",
+      "test": "编号为奇数的探针，第二天（探针与日期均不重叠）",
+      "criteria": {
+        "p50_percent": 15.0,
+        "p90_percent": 25.0,
+        "ks": 0.2
+      },
       "basis": "只统计终端到地面网关一段；尾部受跨洋回传影响，P90 放宽到 25%"
     },
     "shortwave_snr": {
-      "label": "短波天波：信噪比中值", "mode": "短波", "dataset": "hf_wspr", "unit": "dB",
-      "calibration": "欧洲，2026-11-01 至 11-07", "test": "欧洲 2026-12-08 至 12-14，以及日本全部时段（换月份、换大洲）",
+      "label": "短波天波：信噪比中值",
+      "mode": "短波",
+      "dataset": "hf_wspr",
+      "unit": "dB",
+      "calibration": "欧洲，2026-11-01 至 11-07",
+      "test": "欧洲 2026-12-08 至 12-14，以及日本全部时段（换月份、换大洲）",
       "filter": "每个“波段×小时×100 km”单元至少 50 条接收记录",
-      "criteria": {"bias_db": 5.0, "rmse_db": 8.0},
+      "criteria": {
+        "bias_db": 5.0,
+        "rmse_db": 8.0
+      },
       "basis": "ITU-R P.533 对月中值场强的预测均方根误差通常在 10 dB 左右，此处取更严的 8 dB"
     },
     "stack_in_loop": {
-      "label": "传输层：真实 Linux 协议栈在环", "mode": "端到端", "unit": "%",
-      "calibration": "无（引擎直接预测，不看测量结果）", "test": "内核 TCP/UDP/ICMP 在四类链路条件下实际传输",
-      "criteria": {"goodput_percent": 10.0, "rtt_p50_percent": 10.0, "loss_points": 1.0},
+      "label": "传输层：真实 Linux 协议栈在环",
+      "mode": "端到端",
+      "unit": "%",
+      "calibration": "无（引擎直接预测，不看测量结果）",
+      "test": "内核 TCP/UDP/ICMP 在四类链路条件下实际传输",
+      "criteria": {
+        "goodput_percent": 10.0,
+        "rtt_p50_percent": 10.0,
+        "loss_points": 1.0
+      },
       "basis": "信道由内核整形器施加，协议栈与报文为真实；属于半实物验证，不等于外场实网"
     },
     "live_path": {
-      "label": "本机实网：真实互联网路径", "mode": "端到端", "unit": "%",
-      "calibration": "前一半时间窗", "test": "紧接的后一半时间窗",
-      "criteria": {"rtt_p50_percent": 10.0, "rtt_p95_percent": 25.0, "goodput_percent": 25.0},
+      "label": "本机实网：真实互联网路径",
+      "mode": "端到端",
+      "unit": "%",
+      "calibration": "前一半时间窗",
+      "test": "紧接的后一半时间窗",
+      "criteria": {
+        "rtt_p50_percent": 10.0,
+        "rtt_p95_percent": 25.0,
+        "goodput_percent": 25.0
+      },
       "basis": "本机为有线校园网接入，验证的是标定—预测流程，不代表无线制式"
+    }
+  },
+  "second_round": {
+    "registered": "2026-12-22",
+    "reason": "第一轮中 5G 时延与低轨卫星 P90 未达标。假设：时延由具体网络的调度周期与落地网关决定，需要短时现场标定。第二轮用第一轮从未读取过的数据检验该假设，合格线与第一轮相同，第一轮结论保留不变。",
+    "tests": {
+      "cellular_latency_site": {
+        "label": "5G 时延：现场标定后预测",
+        "mode": "蜂窝",
+        "dataset": "rtt_rural",
+        "unit": "ms",
+        "calibration": "丹麦农村路测，运营商 A、B 各自按时间排序的前 20%",
+        "test": "其后 80%，两家运营商须同时合格",
+        "criteria": {
+          "p50_percent": 20.0,
+          "p90_percent": 20.0,
+          "ks": 0.2
+        },
+        "basis": "与第一轮相同"
+      },
+      "satellite_latency_site": {
+        "label": "低轨卫星时延：现场标定后预测",
+        "mode": "卫星",
+        "dataset": "rtt_rural",
+        "unit": "ms",
+        "calibration": "同一次路测中卫星终端按时间排序的前 20%",
+        "test": "其后 80%",
+        "criteria": {
+          "p50_percent": 15.0,
+          "p90_percent": 25.0,
+          "ks": 0.2
+        },
+        "basis": "与第一轮相同"
+      },
+      "satellite_latency_fleet": {
+        "label": "低轨卫星时延：逐终端标定",
+        "mode": "卫星",
+        "dataset": "leo_atlas_v2",
+        "unit": "ms",
+        "calibration": "全部在线探针 2026-12-10 的 6 小时",
+        "test": "同一批探针 2026-12-17 的 6 小时，取各探针误差的中位数",
+        "criteria": {
+          "p50_percent": 15.0,
+          "p90_percent": 25.0,
+          "ks": 0.2
+        },
+        "basis": "与第一轮相同"
+      }
     }
   }
 }
