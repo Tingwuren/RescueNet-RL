@@ -181,15 +181,14 @@ class PPOTrainer:
     def _emit_progress(self, event_type: str, payload: Dict[str, Any]) -> None:
         if not self.progress_callback:
             return
-        try:
-            enriched_payload = dict(payload)
-            enriched_payload.setdefault("step", int(self.global_step))
-            enriched_payload.setdefault("global_step", int(self.global_step))
-            enriched_payload.setdefault("total_timesteps", int(self.train_cfg["total_timesteps"]))
-            enriched_payload.setdefault("algorithm", self.algo_key)
-            self.progress_callback({"type": event_type, "payload": enriched_payload})
-        except Exception as exc:
-            print(f"[PPOTrainer] progress callback error: {exc}")
+        enriched_payload = dict(payload)
+        enriched_payload.setdefault("step", int(self.global_step))
+        enriched_payload.setdefault("global_step", int(self.global_step))
+        enriched_payload.setdefault("total_timesteps", int(self.train_cfg["total_timesteps"]))
+        enriched_payload.setdefault("algorithm", self.algo_key)
+        # Cancellation and persistence errors must reach the task manager. Swallowing
+        # them leaves cancelled jobs computing and reporting a stale running state.
+        self.progress_callback({"type": event_type, "payload": enriched_payload})
 
     def _episode_info_payload(self, info: Dict[str, Any]) -> Dict[str, Any]:
         coverage = float(info.get("coverage_ratio", 0.0))

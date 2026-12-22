@@ -17,6 +17,11 @@ from typing import Any, Dict, List, Optional
 from algos.ppo import PPOTrainer
 from configs.default_config import apply_evaluation_protocol, apply_level4_algorithm_profile, get_default_config
 from planning.broadcast_architecture import export_architecture
+from services.resource_control import ResourceController, configure_execution
+
+
+class TrainingCancelled(Exception):
+    pass
 
 
 def _update_interval_from_step_interval(step_interval: int, rollout_steps: int) -> int:
@@ -46,6 +51,11 @@ class TrainingRun:
     metrics: Optional[Dict[str, Any]] = None
     error: Optional[str] = None
     thread: Optional[threading.Thread] = None
+    execution_options: Dict[str, Any] = field(default_factory=dict)
+    event_history: List[Dict[str, Any]] = field(default_factory=list)
+    cancel_requested: bool = False
+    artifact_dir: Optional[str] = None
+    replay_session_id: Optional[str] = None
 
 
 class TrainingManager:
@@ -54,6 +64,8 @@ class TrainingManager:
     def __init__(self) -> None:
         self._runs: Dict[str, TrainingRun] = {}
         self._lock = threading.Lock()
+        self._artifact_lock = threading.Lock()
+        self._plot_lock = threading.Lock()
 
     def start_run(
         self,
@@ -73,6 +85,7 @@ class TrainingManager:
         clip_range: Optional[float],
         eval_interval: Optional[int],
         custom_base_stations: Optional[List[Dict[str, Any]]] = None,
+        execution_options: Optional[Dict[str, Any]] = None,
     ) -> TrainingRun:
         run_id = uuid.uuid4().hex
         run = TrainingRun(
@@ -82,6 +95,7 @@ class TrainingManager:
             algorithm=algorithm,
             reward_mode=reward_mode,
             evaluation_protocol=evaluation_protocol,
+            execution_options=execution_options or {},
         )
         with self._lock:
             self._runs[run_id] = run
@@ -122,16 +136,26 @@ class TrainingManager:
 
     def _push_event(self, run: TrainingRun, event: Dict[str, Any]) -> None:
         event["timestamp"] = time.time()
-        run.events.put(event)
+        with self._lock:
+            event["event_id"] = len(run.event_history)
+            run.event_history.append(event)
+        if run.artifact_dir:
+            with (Path(run.artifact_dir) / "events.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+        if run.cancel_requested:
+            raise TrainingCancelled("用户已取消训练")
         run.updated_at = event["timestamp"]
 
     def _publish_latest_artifacts(self, run_artifact_dir: Path, latest_artifact_dir: Path) -> None:
         latest_artifact_dir.mkdir(parents=True, exist_ok=True)
-        for name in ("policy_meta.json", "training_metrics.json", "training_coverage_curve.png"):
-            src = run_artifact_dir / name
-            if not src.exists():
-                continue
-            shutil.copy2(src, latest_artifact_dir / name)
+        with self._artifact_lock:
+            for name in ("policy_meta.json", "training_metrics.json", "training_coverage_curve.png"):
+                src = run_artifact_dir / name
+                if not src.exists():
+                    continue
+                temporary = latest_artifact_dir / f".{name}.{uuid.uuid4().hex}.tmp"
+                shutil.copy2(src, temporary)
+                temporary.replace(latest_artifact_dir / name)
 
     def _write_run_metadata(
         self,
@@ -156,6 +180,10 @@ class TrainingManager:
         metadata.update(
             {
                 "run_id": run.run_id,
+                "logic_type": run.execution_options.get("logic_type", "reinforcement_learning"),
+                "request": run.execution_options,
+                "status": run.status,
+                "replay_session_id": run.replay_session_id,
                 "run_name": run_artifact_dir.name,
                 "algorithm": run.algorithm,
                 "env_type": run.env_type,
@@ -172,10 +200,9 @@ class TrainingManager:
         if extra:
             metadata.update(extra)
 
-        meta_path.write_text(
-            json.dumps(metadata, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        temporary_meta = meta_path.with_suffix(".tmp")
+        temporary_meta.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary_meta.replace(meta_path)
 
     def _resolve_demo_policy_path(self, algorithm: str, scenario_name: str) -> Optional[Path]:
         policy_name = "dqn_policy.pt" if algorithm == "dqn" else f"{algorithm}_policy.pt"
@@ -398,8 +425,12 @@ class TrainingManager:
         custom_base_stations: Optional[List[Dict[str, Any]]],
     ) -> None:
         run.status = "initializing"
-        self._push_event(run, {"type": "status", "payload": {"state": "initializing"}})
+        env = eval_env = None
         try:
+            self._push_event(run, {"type": "status", "payload": {"state": "initializing"}})
+            if run.execution_options.get("logic_type", "reinforcement_learning") != "reinforcement_learning":
+                self._execute_controller(run, custom_base_stations)
+                return
             try:
                 from train import build_policy, make_env, plot_training_metrics
             except ModuleNotFoundError as exc:
@@ -450,14 +481,9 @@ class TrainingManager:
             if rollout_steps:
                 config["train"]["rollout_steps"] = rollout_steps
             if eval_interval:
-                eval_interval_steps = max(1, int(eval_interval))
-                eval_interval_updates = _update_interval_from_step_interval(
-                    eval_interval_steps,
-                    int(config["train"].get("rollout_steps") or 1),
-                )
-                config["train"]["eval_interval_steps"] = eval_interval_steps
-                config["train"]["eval_interval_updates"] = eval_interval_updates
-                config["train"]["eval_interval"] = eval_interval_updates
+                config["train"]["eval_interval"] = int(eval_interval)
+                config["train"]["eval_interval_updates"] = int(eval_interval)
+            config["execution_options"] = run.execution_options
             config["train"]["eval_deterministic"] = not stochastic_eval
 
             algo_cfg = config.get(algorithm, {})
@@ -494,9 +520,21 @@ class TrainingManager:
             run_artifact_dir = latest_artifact_dir / "runs" / _run_dir_name(run)
             run_artifact_dir.mkdir(parents=True, exist_ok=True)
             config["logging"]["artifact_dir"] = str(run_artifact_dir)
+            run.artifact_dir = str(run_artifact_dir)
+            for event in run.event_history:
+                with (run_artifact_dir / "events.jsonl").open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(event, ensure_ascii=False) + "\n")
 
             env = make_env(config, env_type)
             eval_env = make_env(config, env_type)
+            for target in (env, eval_env):
+                configure_execution(target, run.execution_options)
+                if hasattr(target, "max_steps"):
+                    target.max_steps = min(target.max_steps, int(run.execution_options.get("simulation_window_hours", 6)) * 12)
+                if hasattr(target, "coverage_reward") and run.execution_options.get("priority_objective") == "bandwidth_first":
+                    target.bandwidth_reward *= 2
+                if run.execution_options.get("priority_objective") == "balanced" and hasattr(target, "broadcast_reward"):
+                    target.broadcast_reward *= 1.5
             if custom_base_stations is not None:
                 for target_env in (env, eval_env):
                     if hasattr(target_env, "set_custom_base_stations"):
@@ -512,6 +550,8 @@ class TrainingManager:
                 )
             device = config["train"].get("device", "auto")
             policy = build_policy(env, config, env_type=env_type, device=device)
+            parameter_count = sum(p.numel() for p in policy.parameters())
+            self._push_event(run, {"type": "model", "payload": {"parameter_count": parameter_count, "parameter_threshold": 5000000}, "message": f"模型参数量 {parameter_count:,}，结项要求 ≥ 5,000,000。"})
 
             from algos.dqn import DQNTrainer
             from algos.a3c import A3CTrainer
@@ -539,7 +579,8 @@ class TrainingManager:
 
             metrics = trainer.train()
             run.metrics = metrics
-            plot_training_metrics(metrics, run_artifact_dir / "training_coverage_curve.png", skip=1)
+            with self._plot_lock:
+                plot_training_metrics(metrics, run_artifact_dir / "training_coverage_curve.png", skip=1)
 
             if env_type == "multimodal":
                 dataset_path = config["multimodal_env"]["dataset_path"]
@@ -551,18 +592,79 @@ class TrainingManager:
                 run=run,
                 run_artifact_dir=run_artifact_dir,
                 policy_path=run_artifact_dir / policy_name,
+                extra={"parameter_count": parameter_count, "global_step": trainer.global_step, "is_demo": False},
             )
+            if run.execution_options.get("auto_replay", True):
+                self._create_training_replay(run, env, policy, config, custom_base_stations)
+            self._write_run_metadata(run=run, run_artifact_dir=run_artifact_dir, extra={"status": "completed"})
             self._publish_latest_artifacts(run_artifact_dir, latest_artifact_dir)
 
-            run.status = "completed"
             self._push_event(
                 run,
                 {
                     "type": "status",
-                    "payload": {"state": "completed", "step": trainer.global_step},
+                    "payload": {"state": "completed", "step": trainer.global_step, "parameter_count": parameter_count, "replay_session_id": run.replay_session_id, "artifact_dir": run.artifact_dir},
                 },
             )
+            run.status = "completed"
+        except TrainingCancelled:
+            run.cancel_requested = False
+            self._push_event(run, {"type": "status", "payload": {"state": "cancelled"}})
+            run.status = "cancelled"
         except Exception as exc:  # pylint: disable=broad-except
-            run.status = "failed"
             run.error = str(exc)
+            run.cancel_requested = False
             self._push_event(run, {"type": "error", "payload": {"message": str(exc)}})
+            run.status = "failed"
+
+        finally:
+            for target in (env, eval_env):
+                if target is not None:
+                    target.close()
+
+    def _create_training_replay(self, run, env, policy, config, stations):
+        from services.evaluation import evaluate_policy, export_episode_scene
+        from server.replay_manager import ReplaySessionManager
+        try:
+            rewards, coverage, reports = evaluate_policy(env, policy, 1, deterministic=False, custom_base_stations=stations)
+            request = {**run.execution_options, "scenario_name": run.scenario_name, "algorithm": run.algorithm, "replay_source": "training", "custom_base_stations": stations, "checkpoint_path": str(Path(run.artifact_dir) / (f"{run.algorithm}_policy.pt" if run.execution_options.get("logic_type", "reinforcement_learning") == "reinforcement_learning" else "controller.json"))}
+            reports[0]["request_context"] = request
+            export = export_episode_scene(reports[0], env, Path(config["logging"]["artifact_dir"]) / "scene_exports")
+            response = {"avg_reward": sum(rewards) / len(rewards), "avg_final_coverage": sum(coverage) / len(coverage), "reports": reports, "scene_export": export, "deployment_plan": reports[0]["deployment_plan"]}
+            session = ReplaySessionManager().create_from_simulation(request, response, source="training")
+            run.replay_session_id = session["replay_id"]
+            self._push_event(run, {"type": "replay", "payload": {"replay_session_id": run.replay_session_id}, "message": f"训练回放已归档：{run.replay_session_id}"})
+        except Exception as exc:
+            self._push_event(run, {"type": "replay_error", "payload": {"message": f"训练已完成，但回放生成失败：{exc}"}})
+
+    def _execute_controller(self, run, stations):
+        from services.evaluation import build_env, evaluate_policy
+        config = get_default_config()
+        config["experiment"].update(env_type="multimodal", algorithm=run.algorithm, logic_type=run.execution_options["logic_type"])
+        config["multimodal_env"]["scenario_name"] = run.scenario_name
+        config["execution_options"] = run.execution_options
+        run_dir = Path(config["logging"]["artifact_dir"]) / "runs" / _run_dir_name(run)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        run.artifact_dir = str(run_dir)
+        config["logging"]["artifact_dir"] = str(run_dir)
+        controller = ResourceController(run.execution_options["logic_type"])
+        env = build_env(config, "multimodal")
+        configure_execution(env, run.execution_options)
+        try:
+            self._push_event(run, {"type": "log", "payload": {"message": f"logic_type={controller.logic_type}：执行独立控制器；此逻辑不训练神经模型。"}})
+            run.status = "running"
+            rewards, coverage, reports = evaluate_policy(env, controller, 1, custom_base_stations=stations, progress_callback=lambda event: self._push_event(run, event))
+            report = reports[0]
+            steps = report["steps_taken"]
+            metrics = {"config": config, "episode_rewards": rewards, "episode_coverages": coverage, "episode_broadcasts": [report["final_state"]["broadcast_ratio"]], "episode_timesteps": [steps], "eval_history": [{"step": steps, "avg_reward": rewards[0], "avg_coverage": coverage[0], "avg_broadcast": report["final_state"]["broadcast_ratio"]}]}
+            (run_dir / "training_metrics.json").write_text(json.dumps(metrics, ensure_ascii=False), encoding="utf-8")
+            path = run_dir / "controller.json"
+            path.write_text(json.dumps(run.execution_options, ensure_ascii=False), encoding="utf-8")
+            run.metrics = metrics
+            if run.execution_options.get("auto_replay", True):
+                self._create_training_replay(run, env, controller, config, stations)
+            self._write_run_metadata(run=run, run_artifact_dir=run_dir, policy_path=path, extra={"parameter_count": 0, "global_step": steps, "is_demo": False, "status": "completed"})
+            self._push_event(run, {"type": "status", "payload": {"state": "completed", "step": steps, "parameter_count": 0, "logic_type": controller.logic_type, "replay_session_id": run.replay_session_id, "artifact_dir": run.artifact_dir}})
+            run.status = "completed"
+        finally:
+            env.close()

@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:acceptance": "node tests/acceptance.mjs",
+    "test:scenario-selection": "node tests/scenario-selection.mjs"
   },
   "dependencies": {
     "axios": "^1.6.0",
@@ -14,6 +16,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.0.0",
+    "playwright": "^1.65.0",
     "vite": "^5.0.0"
   }
 }

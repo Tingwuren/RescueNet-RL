@@ -69,6 +69,11 @@
             </div>
           </div>
         </div>
+        <div class="capability-overview" aria-label="通信与播发能力">
+          <p>支持通信制式（{{ currentScenario?.communication_modes?.length || 0 }} 类）：{{ (currentScenario?.communication_modes || []).map(item => item.label || item.key).join(' / ') }}</p>
+          <div><span v-for="mode in ['用户直连','中继转发','单播','组播','广播播发']" :key="mode">{{ mode }} · 支持独立配置与执行</span></div>
+          <p>直连：站点到用户；中继：站点经中继用户建立两跳链路，共享回传容量。单播每次向一名用户播发；组播按四个用户组轮转；广播面向覆盖范围内全部用户。可在策略测试页切换并查看接收人数及逐步记录。</p>
+        </div>
       </section>
 
       <section class="device-map-panel" aria-label="场景设备地图">
@@ -581,6 +586,7 @@ import {
   userNodeCountLogKey,
 } from "../utils/scenarioNodeMetrics";
 
+import { scenarioGroupKey, scenarioGradeKey, disasterOptions, scenariosForGroup, preferredScenario } from "../utils/scenarioSelection";
 const API_BASE = rescueApiBase;
 const SCENE_ACCESS_TIMEOUT_MS = 45000;
 const DISASTER_SEVERITY_LABELS = {
@@ -736,8 +742,8 @@ const deviceForm = reactive(emptyDeviceForm());
 
 const assetUrl = (path) => `${import.meta.env.BASE_URL}prototype/${path}`;
 const displayScenarioName = (scenario) => scenario?.display_name || formatScenarioName(scenario?.name);
-const scenarioSourceKey = (scenario) => scenario?.source_scenario || String(scenario?.name || "").split("__")[0] || "";
-const scenarioSeverityKey = (scenario) => scenario?.severity_level || String(scenario?.name || "").split("__")[1] || "";
+const scenarioSourceKey = scenarioGroupKey;
+const scenarioSeverityKey = scenarioGradeKey;
 const scenarioDisasterLabel = (scenario) => {
   const display = scenario?.display_name || "";
   const displayName = display.includes("/") ? display.split("/")[0].trim() : display;
@@ -945,26 +951,10 @@ const deviceToSceneStationNode = (device, index = 0) => {
   };
 };
 
-const disasterScenarioOptions = computed(() => {
-  const byScenario = new Map();
-  scenarios.value.forEach((scenario) => {
-    const key = scenarioSourceKey(scenario);
-    if (!key || byScenario.has(key)) return;
-    const count = scenarios.value.filter((item) => scenarioSourceKey(item) === key).length;
-    byScenario.set(key, {
-      key,
-      label: scenarioDisasterLabel(scenario),
-      description: `${count} 个等级 / ${scenarioDisasterLabel(scenario)}`,
-    });
-  });
-  return [...byScenario.values()].sort((left, right) =>
-    compareDisasterScenarioOrder([left.label, left.key], [right.label, right.key])
-  );
-});
+const disasterScenarioOptions = computed(() => disasterOptions(scenarios.value));
 
 const severityOptions = computed(() =>
-  scenarios.value
-    .filter((scenario) => scenarioSourceKey(scenario) === selectedDisasterKey.value)
+  scenariosForGroup(scenarios.value, selectedDisasterKey.value)
     .map((scenario) => ({
       key: scenarioSeverityKey(scenario),
       label: severityLabel(scenario),
@@ -1190,7 +1180,7 @@ const mapLegendItems = computed(() => {
   ];
 });
 
-const pageHeight = computed(() => 3180 + Math.max(0, Math.ceil(devices.value.length / 16)) * 28);
+const pageHeight = computed(() => 3480 + Math.max(0, Math.ceil(devices.value.length / 16)) * 28);
 
 const appendDeviceTerminalLine = (message, options = {}) => {
   if (!message) return;
@@ -1620,18 +1610,7 @@ const syncScenarioSelectors = () => {
   selectedSeverityKey.value = scenarioSeverityKey(scenario);
 };
 
-const preferredScenarioForSource = (sourceKey, fallbackSeverityKey = "") => {
-  const candidates = scenarios.value.filter((scenario) => scenarioSourceKey(scenario) === sourceKey);
-  if (!candidates.length) return null;
-  if (fallbackSeverityKey) {
-    const fallback = candidates.find((scenario) => scenarioSeverityKey(scenario) === fallbackSeverityKey);
-    if (fallback) return fallback;
-  }
-  const severityKey = preferredDisasterSeverityKey(
-    candidates.map((scenario) => ({ key: scenarioSeverityKey(scenario), label: severityLabel(scenario) }))
-  );
-  return candidates.find((scenario) => scenarioSeverityKey(scenario) === severityKey) || candidates[0];
-};
+const preferredScenarioForSource = (sourceKey, severityKey = "") => preferredScenario(scenarios.value, sourceKey, severityKey || "level_4");
 
 const selectScenarioByParts = (sourceKey, severityKey = "") => {
   const next = preferredScenarioForSource(sourceKey, severityKey);
@@ -1644,7 +1623,7 @@ const selectScenarioByParts = (sourceKey, severityKey = "") => {
 };
 
 const selectDisasterScenario = (sourceKey) => {
-  selectScenarioByParts(sourceKey);
+  selectScenarioByParts(sourceKey, selectedSeverityKey.value);
 };
 
 const selectSeverity = (severityKey) => {
@@ -2066,6 +2045,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.capability-overview{padding:14px;margin-bottom:14px;border:1px solid #d6e5f6;border-radius:10px;background:#f2f7ff;font-size:14px;line-height:1.7}.capability-overview label{display:flex;align-items:center;gap:16px}.capability-overview select{min-height:40px;border:1px solid #bdd2ec;border-radius:6px;padding:8px;color:#17315d;background:white}.capability-overview div{display:flex;gap:12px;flex-wrap:wrap}.capability-overview div span{padding:6px 10px;border-radius:6px;background:#e0edff}
+
 .device-state-page {
   position: relative;
   width: 1920px;
@@ -2365,19 +2346,19 @@ button:disabled {
 .dataset-option-grid {
   display: grid;
   gap: 8px;
-  max-height: 72px;
-  overflow-y: auto;
-  padding-right: 2px;
-  scrollbar-width: thin;
+  overflow: visible;
 }
 
-.dataset-option-grid--scenario,
+.dataset-option-grid--scenario {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .dataset-option-grid--severity {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .dataset-option-card {
-  min-height: 60px;
+  min-height: 84px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -2418,6 +2399,8 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.dataset-option-card__desc { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 
 .dataset-option-card__name {
   font-size: 14px;

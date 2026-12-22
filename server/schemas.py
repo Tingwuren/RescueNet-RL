@@ -16,7 +16,14 @@ DeviceTypeKey = Literal["5G_700MHz", "Satellite_Ka", "WiFi6", "Shortwave_HF", "c
 DeviceStatusKey = Literal["active", "inactive"]
 
 
-class TrainRequest(BaseModel):
+class ExecutionOptions(BaseModel):
+    logic_type: Literal["reinforcement_learning", "random_optimization", "policy_scheduling"] = "reinforcement_learning"
+    transport_mode: Literal["direct", "relay"] = "direct"
+    delivery_mode: Literal["unicast", "multicast", "broadcast"] = "broadcast"
+    communication_mode: Optional[str] = None
+
+
+class TrainRequest(ExecutionOptions):
     scenario_name: str = Field(..., description="Scenario key defined in data/scenarios.json")
     env_type: Literal["baseline", "multimodal"] = Field("multimodal", description="Environment variant to train")
     algorithm: AlgorithmKey = Field("ppo", description="Training algorithm.")
@@ -35,6 +42,13 @@ class TrainRequest(BaseModel):
     entropy_coef: Optional[float] = Field(None, ge=0, description="Entropy coefficient override.")
     clip_range: Optional[float] = Field(None, gt=0, description="Policy clip coefficient override.")
     eval_interval: Optional[int] = Field(None, ge=1, description="Evaluation interval override.")
+    simulation_window_hours: int = Field(6, ge=1, le=72)
+    coverage_target: float = Field(85, ge=10, le=100)
+    traffic_load_profile: Literal["low", "medium", "high"] = "high"
+    priority_objective: Literal["coverage_first", "bandwidth_first", "balanced"] = "coverage_first"
+    log_window: int = Field(50, ge=10, le=200)
+    auto_replay: bool = True
+    scene_description: str = Field("", max_length=2000)
     custom_base_stations: Optional[List[Dict[str, Any]]] = Field(
         default=None,
         description="Residual base-station deployments for this training run; omitted uses saved scenario device state.",
@@ -238,7 +252,7 @@ class SceneImportResponse(BaseModel):
     scene: Dict[str, Any]
 
 
-class SimulationRequest(BaseModel):
+class SimulationRequest(ExecutionOptions):
     scenario_name: str = Field("typhoon_residual", description="Scenario to use as baseline.")
     checkpoint_path: str = Field("artifacts/ppo_policy.pt", description="Policy checkpoint to load.")
     env_type: Literal["baseline", "multimodal"] = Field("multimodal", description="Environment variant.")

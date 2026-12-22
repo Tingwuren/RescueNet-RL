@@ -41,16 +41,13 @@ class BroadcastArchitect:
         return plan
 
     def _estimate_per_user_bandwidth(self) -> float:
-        profiles = self.scenario.mode_profiles
-        top_modes = sorted(
-            (profile.get("max_bandwidth", 0.0) for profile in profiles.values()),
-            reverse=True,
-        )
-        bonded_capacity = sum(top_modes[:4]) if len(top_modes) >= 4 else sum(top_modes)
-        # Assume bonded cluster handles 20% of users for high-throughput slices.
-        cluster_users = max(1.0, self.scenario.num_users * 0.2)
-        per_user = bonded_capacity / cluster_users
-        return max(40.0, round(per_user, 2))
+        # A peak single-user slice is bounded by both radio and hardware capacity.
+        capacities = []
+        for mode, profile in self.scenario.mode_profiles.items():
+            peak = float(profile.get("max_bandwidth", 0.))
+            device = self.scenario.get_base_station_for_mode(mode)
+            capacities.append(min(peak, device.max_throughput) if device else peak)
+        return round(max(capacities, default=0.), 2)
 
     def _target_utilization(self) -> float:
         # Encourage ≥95% utilization of provisioned spectrum/broadcast capacity.

@@ -315,7 +315,8 @@
           "bandwidth_cost_weight": 0.12
         }
       },
-      "default_reward_profile": "coverage_balance"
+      "default_reward_profile": "coverage_balance",
+      "display_name": "台风灾后残余网络"
     },
     {
       "name": "flood_no_residual",
@@ -624,7 +625,8 @@
           "bandwidth_cost_weight": 0.2
         }
       },
-      "default_reward_profile": "cost_priority"
+      "default_reward_profile": "cost_priority",
+      "display_name": "洪水孤岛通信恢复"
     },
     {
       "name": "earthquake_residual",
@@ -950,7 +952,679 @@
           "bandwidth_cost_weight": 0.17
         }
       },
-      "default_reward_profile": "coverage_priority"
+      "default_reward_profile": "coverage_priority",
+      "display_name": "地震灾后断链恢复"
+    },
+    {
+      "name": "rainstorm_urban_waterlogging",
+      "disaster_type": "rainstorm",
+      "grid_size": 24,
+      "region_grid": {
+        "name": "郑州-城市内涝救援区块",
+        "rows": 24,
+        "cols": 24,
+        "geo_bounds": {
+          "lat_min": 34.65,
+          "lat_max": 34.9,
+          "lon_min": 113.5,
+          "lon_max": 113.9
+        },
+        "cell_labels": {}
+      },
+      "num_users": 1420,
+      "candidate_sites": 120,
+      "max_steps": 72,
+      "has_residual_network": true,
+      "communication_modes": [
+        "5G_600MHz",
+        "5G_700MHz",
+        "Satellite_Ka",
+        "WiFi6",
+        "Shortwave_HF"
+      ],
+      "broadcast_modes": [
+        "terrestrial_dtv",
+        "satellite_broadcast",
+        "digital_audio",
+        "emergency_loudspeaker"
+      ],
+      "mode_profiles": {
+        "5G_600MHz": {
+          "coverage_radius": 2.8,
+          "max_bandwidth": 180.0,
+          "recovery_speed": 0.6,
+          "base_station": "macro_bs"
+        },
+        "5G_700MHz": {
+          "coverage_radius": 2.4,
+          "max_bandwidth": 200.0,
+          "recovery_speed": 0.7,
+          "base_station": "macro_bs"
+        },
+        "Satellite_Ka": {
+          "coverage_radius": 4.0,
+          "max_bandwidth": 90.0,
+          "recovery_speed": 0.9,
+          "base_station": "orbital_relay"
+        },
+        "WiFi6": {
+          "coverage_radius": 1.6,
+          "max_bandwidth": 120.0,
+          "recovery_speed": 0.4,
+          "base_station": "wifi_hotspot"
+        },
+        "Shortwave_HF": {
+          "coverage_radius": 4.8,
+          "max_bandwidth": 20.0,
+          "recovery_speed": 0.3,
+          "base_station": "shortwave_node"
+        }
+      },
+      "broadcast_profiles": {
+        "terrestrial_dtv": {
+          "max_bandwidth": 80.0,
+          "latency_ms": 80
+        },
+        "satellite_broadcast": {
+          "max_bandwidth": 150.0,
+          "latency_ms": 250
+        },
+        "digital_audio": {
+          "max_bandwidth": 40.0,
+          "latency_ms": 60
+        },
+        "emergency_loudspeaker": {
+          "max_bandwidth": 12.0,
+          "latency_ms": 30
+        }
+      },
+      "user_clusters": [
+        {
+          "center": [
+            6,
+            8
+          ],
+          "radius": 4.0,
+          "density": 0.35,
+          "demand_mbps": 18.0
+        },
+        {
+          "center": [
+            16,
+            18
+          ],
+          "radius": 6.0,
+          "density": 0.4,
+          "demand_mbps": 20.0
+        },
+        {
+          "center": [
+            12,
+            4
+          ],
+          "radius": 5.0,
+          "density": 0.25,
+          "demand_mbps": 8.0
+        }
+      ],
+      "time_series": [
+        {
+          "time": 0,
+          "mode_metrics": {
+            "5G_600MHz": {
+              "available_bandwidth": 90.0,
+              "availability": 0.4
+            },
+            "5G_700MHz": {
+              "available_bandwidth": 120.0,
+              "availability": 0.35
+            },
+            "Satellite_Ka": {
+              "available_bandwidth": 60.0,
+              "availability": 0.9
+            },
+            "WiFi6": {
+              "available_bandwidth": 20.0,
+              "availability": 0.25
+            },
+            "Shortwave_HF": {
+              "available_bandwidth": 15.0,
+              "availability": 0.8
+            }
+          },
+          "broadcast_metrics": {
+            "terrestrial_dtv": {
+              "available_bandwidth": 40.0,
+              "coverage": 0.4
+            },
+            "satellite_broadcast": {
+              "available_bandwidth": 120.0,
+              "coverage": 0.95
+            },
+            "digital_audio": {
+              "available_bandwidth": 30.0,
+              "coverage": 0.55
+            },
+            "emergency_loudspeaker": {
+              "available_bandwidth": 9.600000000000001,
+              "coverage": 0.65
+            }
+          }
+        },
+        {
+          "time": 1,
+          "mode_metrics": {
+            "5G_600MHz": {
+              "available_bandwidth": 120.0,
+              "availability": 0.55
+            },
+            "5G_700MHz": {
+              "available_bandwidth": 160.0,
+              "availability": 0.5
+            },
+            "Satellite_Ka": {
+              "available_bandwidth": 70.0,
+              "availability": 0.95
+            },
+            "WiFi6": {
+              "available_bandwidth": 60.0,
+              "availability": 0.45
+            },
+            "Shortwave_HF": {
+              "available_bandwidth": 16.0,
+              "availability": 0.85
+            }
+          },
+          "broadcast_metrics": {
+            "terrestrial_dtv": {
+              "available_bandwidth": 60.0,
+              "coverage": 0.6
+            },
+            "satellite_broadcast": {
+              "available_bandwidth": 130.0,
+              "coverage": 0.97
+            },
+            "digital_audio": {
+              "available_bandwidth": 35.0,
+              "coverage": 0.7
+            },
+            "emergency_loudspeaker": {
+              "available_bandwidth": 9.600000000000001,
+              "coverage": 0.65
+            }
+          }
+        },
+        {
+          "time": 2,
+          "mode_metrics": {
+            "5G_600MHz": {
+              "available_bandwidth": 150.0,
+              "availability": 0.75
+            },
+            "5G_700MHz": {
+              "available_bandwidth": 180.0,
+              "availability": 0.72
+            },
+            "Satellite_Ka": {
+              "available_bandwidth": 80.0,
+              "availability": 0.98
+            },
+            "WiFi6": {
+              "available_bandwidth": 100.0,
+              "availability": 0.6
+            },
+            "Shortwave_HF": {
+              "available_bandwidth": 18.0,
+              "availability": 0.9
+            }
+          },
+          "broadcast_metrics": {
+            "terrestrial_dtv": {
+              "available_bandwidth": 70.0,
+              "coverage": 0.75
+            },
+            "satellite_broadcast": {
+              "available_bandwidth": 140.0,
+              "coverage": 0.98
+            },
+            "digital_audio": {
+              "available_bandwidth": 38.0,
+              "coverage": 0.82
+            },
+            "emergency_loudspeaker": {
+              "available_bandwidth": 9.600000000000001,
+              "coverage": 0.65
+            }
+          }
+        }
+      ],
+      "base_stations": {
+        "macro_bs": {
+          "label": "应急宏站",
+          "max_throughput": 260.0,
+          "max_users": 180,
+          "device_cost": 1.0,
+          "bandwidth_cost": 0.018,
+          "supported_modes": [
+            "5G_600MHz",
+            "5G_700MHz"
+          ]
+        },
+        "orbital_relay": {
+          "label": "卫星 Ka 中继",
+          "max_throughput": 140.0,
+          "max_users": 110,
+          "device_cost": 1.6,
+          "bandwidth_cost": 0.025,
+          "supported_modes": [
+            "Satellite_Ka"
+          ]
+        },
+        "wifi_hotspot": {
+          "label": "WiFi6 快速热点",
+          "max_throughput": 130.0,
+          "max_users": 90,
+          "device_cost": 0.65,
+          "bandwidth_cost": 0.016,
+          "supported_modes": [
+            "WiFi6"
+          ]
+        },
+        "shortwave_node": {
+          "label": "短波应急台",
+          "max_throughput": 25.0,
+          "max_users": 220,
+          "device_cost": 0.45,
+          "bandwidth_cost": 0.01,
+          "supported_modes": [
+            "Shortwave_HF"
+          ]
+        }
+      },
+      "reward_profiles": {
+        "coverage_balance": {
+          "label": "考虑覆盖",
+          "description": "兼顾覆盖、吞吐与广播的折中方案，适合台风残余网络场景。",
+          "coverage_weight": 1.0,
+          "bandwidth_weight": 0.05,
+          "throughput_weight": 0.04,
+          "broadcast_weight": 0.5,
+          "device_cost_weight": 0.2,
+          "bandwidth_cost_weight": 0.15
+        },
+        "cost_priority": {
+          "label": "设备开销最小优先",
+          "description": "偏好低成本部署，适合物资紧缺阶段。",
+          "coverage_weight": 0.8,
+          "bandwidth_weight": 0.04,
+          "throughput_weight": 0.02,
+          "broadcast_weight": 0.35,
+          "device_cost_weight": 0.5,
+          "bandwidth_cost_weight": 0.3
+        },
+        "coverage_priority": {
+          "label": "覆盖优先",
+          "description": "最大化用户覆盖，牺牲费用与带宽。",
+          "coverage_weight": 1.35,
+          "bandwidth_weight": 0.03,
+          "throughput_weight": 0.05,
+          "broadcast_weight": 0.5,
+          "device_cost_weight": 0.15,
+          "bandwidth_cost_weight": 0.1
+        },
+        "bandwidth_priority": {
+          "label": "带宽优先",
+          "description": "对数据吞吐敏感，优先高带宽链路。",
+          "coverage_weight": 0.85,
+          "bandwidth_weight": 0.08,
+          "throughput_weight": 0.06,
+          "broadcast_weight": 0.4,
+          "device_cost_weight": 0.2,
+          "bandwidth_cost_weight": 0.12
+        }
+      },
+      "default_reward_profile": "coverage_balance",
+      "display_name": "暴雨城市内涝通信恢复"
+    },
+    {
+      "name": "debris_flow_mountain",
+      "disaster_type": "debris_flow",
+      "grid_size": 20,
+      "region_grid": {
+        "name": "雅安-山区泥石流救援区块",
+        "rows": 20,
+        "cols": 20,
+        "geo_bounds": {
+          "lat_min": 29.9,
+          "lat_max": 30.3,
+          "lon_min": 102.8,
+          "lon_max": 103.2
+        },
+        "cell_labels": {}
+      },
+      "num_users": 1320,
+      "candidate_sites": 112,
+      "max_steps": 64,
+      "has_residual_network": false,
+      "communication_modes": [
+        "5G_700MHz",
+        "Satellite_Ka",
+        "WiFi6",
+        "Shortwave_HF",
+        "Mesh_UAV"
+      ],
+      "broadcast_modes": [
+        "terrestrial_dtv",
+        "satellite_broadcast",
+        "digital_audio",
+        "emergency_loudspeaker"
+      ],
+      "mode_profiles": {
+        "5G_700MHz": {
+          "coverage_radius": 2.6,
+          "max_bandwidth": 160.0,
+          "recovery_speed": 0.65,
+          "base_station": "delta_macro"
+        },
+        "Satellite_Ka": {
+          "coverage_radius": 4.4,
+          "max_bandwidth": 85.0,
+          "recovery_speed": 0.85,
+          "base_station": "satellite_relay"
+        },
+        "WiFi6": {
+          "coverage_radius": 1.8,
+          "max_bandwidth": 130.0,
+          "recovery_speed": 0.5,
+          "base_station": "wifi_hotspot"
+        },
+        "Shortwave_HF": {
+          "coverage_radius": 5.2,
+          "max_bandwidth": 18.0,
+          "recovery_speed": 0.35,
+          "base_station": "shortwave_node"
+        },
+        "Mesh_UAV": {
+          "coverage_radius": 3.2,
+          "max_bandwidth": 60.0,
+          "recovery_speed": 0.55,
+          "base_station": "mesh_uav"
+        }
+      },
+      "broadcast_profiles": {
+        "terrestrial_dtv": {
+          "max_bandwidth": 80.0,
+          "latency_ms": 80
+        },
+        "satellite_broadcast": {
+          "max_bandwidth": 150.0,
+          "latency_ms": 250
+        },
+        "digital_audio": {
+          "max_bandwidth": 40.0,
+          "latency_ms": 60
+        },
+        "emergency_loudspeaker": {
+          "max_bandwidth": 12.0,
+          "latency_ms": 30
+        }
+      },
+      "user_clusters": [
+        {
+          "center": [
+            4,
+            4
+          ],
+          "radius": 5.0,
+          "density": 0.4,
+          "demand_mbps": 9.0
+        },
+        {
+          "center": [
+            14,
+            16
+          ],
+          "radius": 4.4,
+          "density": 0.32,
+          "demand_mbps": 14.0
+        },
+        {
+          "center": [
+            10,
+            8
+          ],
+          "radius": 4.0,
+          "density": 0.28,
+          "demand_mbps": 9.0
+        }
+      ],
+      "time_series": [
+        {
+          "time": 0,
+          "mode_metrics": {
+            "5G_700MHz": {
+              "available_bandwidth": 80.0,
+              "availability": 0.3
+            },
+            "Satellite_Ka": {
+              "available_bandwidth": 70.0,
+              "availability": 0.88
+            },
+            "WiFi6": {
+              "available_bandwidth": 10.0,
+              "availability": 0.2
+            },
+            "Shortwave_HF": {
+              "available_bandwidth": 12.0,
+              "availability": 0.75
+            },
+            "Mesh_UAV": {
+              "available_bandwidth": 40.0,
+              "availability": 0.5
+            }
+          },
+          "broadcast_metrics": {
+            "digital_audio": {
+              "available_bandwidth": 20.0,
+              "coverage": 0.5
+            },
+            "emergency_loudspeaker": {
+              "available_bandwidth": 8.0,
+              "coverage": 0.4
+            },
+            "terrestrial_dtv": {
+              "available_bandwidth": 64.0,
+              "coverage": 0.5
+            },
+            "satellite_broadcast": {
+              "available_bandwidth": 120.0,
+              "coverage": 0.5
+            }
+          }
+        },
+        {
+          "time": 1,
+          "mode_metrics": {
+            "5G_700MHz": {
+              "available_bandwidth": 110.0,
+              "availability": 0.45
+            },
+            "Satellite_Ka": {
+              "available_bandwidth": 75.0,
+              "availability": 0.9
+            },
+            "WiFi6": {
+              "available_bandwidth": 40.0,
+              "availability": 0.35
+            },
+            "Shortwave_HF": {
+              "available_bandwidth": 14.0,
+              "availability": 0.8
+            },
+            "Mesh_UAV": {
+              "available_bandwidth": 55.0,
+              "availability": 0.65
+            }
+          },
+          "broadcast_metrics": {
+            "digital_audio": {
+              "available_bandwidth": 28.0,
+              "coverage": 0.62
+            },
+            "emergency_loudspeaker": {
+              "available_bandwidth": 9.0,
+              "coverage": 0.5
+            },
+            "terrestrial_dtv": {
+              "available_bandwidth": 64.0,
+              "coverage": 0.5
+            },
+            "satellite_broadcast": {
+              "available_bandwidth": 120.0,
+              "coverage": 0.5
+            }
+          }
+        },
+        {
+          "time": 2,
+          "mode_metrics": {
+            "5G_700MHz": {
+              "available_bandwidth": 140.0,
+              "availability": 0.6
+            },
+            "Satellite_Ka": {
+              "available_bandwidth": 80.0,
+              "availability": 0.93
+            },
+            "WiFi6": {
+              "available_bandwidth": 90.0,
+              "availability": 0.5
+            },
+            "Shortwave_HF": {
+              "available_bandwidth": 16.0,
+              "availability": 0.82
+            },
+            "Mesh_UAV": {
+              "available_bandwidth": 60.0,
+              "availability": 0.7
+            }
+          },
+          "broadcast_metrics": {
+            "digital_audio": {
+              "available_bandwidth": 30.0,
+              "coverage": 0.7
+            },
+            "emergency_loudspeaker": {
+              "available_bandwidth": 9.5,
+              "coverage": 0.55
+            },
+            "terrestrial_dtv": {
+              "available_bandwidth": 64.0,
+              "coverage": 0.5
+            },
+            "satellite_broadcast": {
+              "available_bandwidth": 120.0,
+              "coverage": 0.5
+            }
+          }
+        }
+      ],
+      "base_stations": {
+        "delta_macro": {
+          "label": "防洪宏站",
+          "max_throughput": 210.0,
+          "max_users": 150,
+          "device_cost": 0.9,
+          "bandwidth_cost": 0.02,
+          "supported_modes": [
+            "5G_700MHz"
+          ]
+        },
+        "satellite_relay": {
+          "label": "卫星 Ka 中继",
+          "max_throughput": 110.0,
+          "max_users": 80,
+          "device_cost": 1.7,
+          "bandwidth_cost": 0.028,
+          "supported_modes": [
+            "Satellite_Ka"
+          ]
+        },
+        "wifi_hotspot": {
+          "label": "WiFi6 便携热点",
+          "max_throughput": 140.0,
+          "max_users": 70,
+          "device_cost": 0.6,
+          "bandwidth_cost": 0.018,
+          "supported_modes": [
+            "WiFi6"
+          ]
+        },
+        "shortwave_node": {
+          "label": "短波增程台",
+          "max_throughput": 22.0,
+          "max_users": 200,
+          "device_cost": 0.4,
+          "bandwidth_cost": 0.012,
+          "supported_modes": [
+            "Shortwave_HF"
+          ]
+        },
+        "mesh_uav": {
+          "label": "Mesh UAV",
+          "max_throughput": 70.0,
+          "max_users": 60,
+          "device_cost": 0.75,
+          "bandwidth_cost": 0.02,
+          "supported_modes": [
+            "Mesh_UAV"
+          ]
+        }
+      },
+      "reward_profiles": {
+        "coverage_balance": {
+          "label": "考虑覆盖",
+          "description": "兼顾覆盖与成本，适合作为基线策略。",
+          "coverage_weight": 0.95,
+          "bandwidth_weight": 0.045,
+          "throughput_weight": 0.035,
+          "broadcast_weight": 0.35,
+          "device_cost_weight": 0.3,
+          "bandwidth_cost_weight": 0.2
+        },
+        "cost_priority": {
+          "label": "设备开销最小优先",
+          "description": "洪水场景物资紧缺，优先降低设备与带宽成本。",
+          "coverage_weight": 0.75,
+          "bandwidth_weight": 0.035,
+          "throughput_weight": 0.02,
+          "broadcast_weight": 0.3,
+          "device_cost_weight": 0.6,
+          "bandwidth_cost_weight": 0.35
+        },
+        "coverage_priority": {
+          "label": "覆盖优先",
+          "description": "追求快速恢复覆盖，允许较高成本。",
+          "coverage_weight": 1.2,
+          "bandwidth_weight": 0.04,
+          "throughput_weight": 0.04,
+          "broadcast_weight": 0.4,
+          "device_cost_weight": 0.2,
+          "bandwidth_cost_weight": 0.15
+        },
+        "bandwidth_priority": {
+          "label": "带宽优先",
+          "description": "关注数据分发与指挥链路，强调吞吐。",
+          "coverage_weight": 0.85,
+          "bandwidth_weight": 0.09,
+          "throughput_weight": 0.07,
+          "broadcast_weight": 0.32,
+          "device_cost_weight": 0.25,
+          "bandwidth_cost_weight": 0.2
+        }
+      },
+      "default_reward_profile": "cost_priority",
+      "display_name": "泥石流山区通信保障"
     }
   ]
 }

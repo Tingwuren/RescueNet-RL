@@ -137,6 +137,9 @@ class MultiModalCommEnv(gym.Env):
         self._latest_bandwidth_cost = 0.0
         self._latest_reward_breakdown: Dict[str, float] = {}
         self.residual_base_summary = []
+        self.allocation_records = []
+        self.execution_counts = {}
+        self.latest_delivery = {}
         self.custom_user_metadata: List[Dict[str, Any]] = [{} for _ in range(int(self.num_users))]
 
     def _generate_candidate_locations(self) -> np.ndarray:
@@ -295,6 +298,8 @@ class MultiModalCommEnv(gym.Env):
             self.np_random, _ = seeding.np_random(seed)
         self._init_state_containers()
         self._sample_users()
+        load = getattr(self, "execution_options", {}).get("traffic_load_profile", "high")
+        self.user_demands *= {"low": .5, "medium": .75, "high": 1.}.get(load, 1.)
         if self.custom_base_station_specs is not None:
             if self.custom_base_station_specs:
                 self._apply_residual_base_stations(self.custom_base_station_specs)
@@ -313,7 +318,8 @@ class MultiModalCommEnv(gym.Env):
 
         terminated = False
         truncated = False
-        info: Dict[str, float] = {}
+        info: Dict[str, float] = {"deployment_applied": False}
+        self.latest_delivery = {}
 
         if self.remaining_budget <= 0:
             self._latest_throughput = 0.0
@@ -342,6 +348,7 @@ class MultiModalCommEnv(gym.Env):
                 "total": reward,
             }
         else:
+            info["deployment_applied"] = True
             self.deployment_mask[site_idx, comm_idx] = True
             self.broadcast_mask[site_idx, broadcast_idx] = True
             self.remaining_budget -= 1.0
@@ -355,7 +362,8 @@ class MultiModalCommEnv(gym.Env):
 
         coverage_ratio = self._coverage_ratio()
         broadcast_ratio = self._broadcast_ratio()
-        if coverage_ratio >= 0.999 and broadcast_ratio >= 0.9:
+        coverage_target = float(getattr(self, "execution_options", {}).get("coverage_target", 99.9)) / 100
+        if coverage_ratio >= coverage_target and broadcast_ratio >= 0.9:
             terminated = True
             info["reason"] = "all_users_served"
             completion_bonus = (
@@ -365,6 +373,9 @@ class MultiModalCommEnv(gym.Env):
             reward += completion_bonus
             self._latest_reward_breakdown["completion_bonus"] = float(completion_bonus)
             self._latest_reward_breakdown["total"] = float(reward)
+        elif self.remaining_budget <= 0:
+            truncated = True
+            info["reason"] = "budget_exhausted"
         elif self.current_step >= self.max_steps:
             truncated = True
             info["reason"] = "max_steps"
@@ -389,7 +400,22 @@ class MultiModalCommEnv(gym.Env):
             max_users = self.num_users
 
         distances = np.linalg.norm(self.user_positions - location, axis=1)
-        candidate_indices = np.where((distances <= coverage_radius) & (~self.user_connected))[0]
+        options = getattr(self, "execution_options", {})
+        reachable = distances <= coverage_radius
+        relay_ids = np.flatnonzero(reachable & self.user_connected)
+        if not len(relay_ids):
+            relay_ids = np.flatnonzero(reachable)[:1]
+        relay_paths = {}
+        if options.get("transport_mode", "direct") == "relay":
+            # A two-hop route must have a reachable relay, and shares its backhaul.
+            reachable = np.zeros(self.num_users, dtype=bool)
+            for relay_id in relay_ids[:64]:
+                relayed = np.linalg.norm(self.user_positions - self.user_positions[relay_id], axis=1) <= coverage_radius
+                for user_id in np.flatnonzero(relayed & ~self.user_connected):
+                    relay_paths.setdefault(int(user_id), int(relay_id))
+                reachable |= relayed
+            capacity *= .5
+        candidate_indices = np.where(reachable & (~self.user_connected))[0]
         served_mask = np.zeros(self.num_users, dtype=bool)
         requested = 0.0
         served = 0.0
@@ -422,6 +448,14 @@ class MultiModalCommEnv(gym.Env):
         self.total_served_throughput += served
         self.total_served_users += newly_connected
         self._latest_throughput = served
+        transport = options.get("transport_mode", "direct")
+        self.execution_counts[transport] = self.execution_counts.get(transport, 0) + newly_connected
+        self.allocation_records.append({
+            "step": self.current_step + 1, "site_index": int(site_idx), "mode": mode_name,
+            "transport_mode": transport, "capacity_mbps": float(capacity),
+            "allocated_mbps": float(served), "connected_users": int(newly_connected),
+            "relay_paths": [{"user_id": int(i), "relay_user_id": relay_paths[int(i)], "hop_count": 2} for i in np.flatnonzero(served_mask) if int(i) in relay_paths],
+        })
         self._latest_device_cost = per_device_cost
         self._latest_bandwidth_cost = bandwidth_cost
 
@@ -477,7 +511,18 @@ class MultiModalCommEnv(gym.Env):
         reach = coverage_ratio * (grid_span / 2.0)
         distances = np.linalg.norm(self.user_positions - location, axis=1)
         coverage_mask = (distances <= reach) & (~self.broadcast_served)
+        delivery = getattr(self, "execution_options", {}).get("delivery_mode", "broadcast")
+        ids = np.flatnonzero(coverage_mask) if available_bw > 0 and coverage_ratio > 0 else np.array([], dtype=int)
+        if delivery == "unicast":
+            ids = ids[:1]
+        elif delivery == "multicast":
+            # Four stable user groups; each decision addresses one group.
+            ids = ids[ids % 4 == self.current_step % 4]
+        coverage_mask[:] = False
+        coverage_mask[ids] = True
         new_served = int(coverage_mask.sum())
+        self.execution_counts[delivery] = self.execution_counts.get(delivery, 0) + new_served
+        self.latest_delivery = {"delivery_mode": delivery, "group_id": self.current_step % 4 if delivery == "multicast" else None, "recipient_count": new_served, "packet_count": 1 if new_served else 0}
         if new_served > 0:
             self.broadcast_served[coverage_mask] = True
         utilization = min(1.0, available_bw / (self.scenario.broadcast_profiles.get(broadcast_name, {}).get("max_bandwidth", available_bw) + 1e-6))

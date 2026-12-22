@@ -24,6 +24,7 @@
               <p>{{ selectedScenarioLabel }}</p>
             </div>
             <div class="module-actions">
+              <button type="button" class="ghost-button" :disabled="trainingBusy" @click="fetchScenarios">刷新场景</button>
               <button type="button" class="ghost-button" @click="loadSceneSnapshot">导入场景</button>
               <button type="button" class="ghost-button ghost-button--blue" @click="saveSceneSnapshot">保存场景</button>
             </div>
@@ -38,7 +39,7 @@
                   :key="option.key"
                   type="button"
                   :class="['dataset-option-card', { 'dataset-option-card--active': disasterType === option.key }]"
-                  @click="selectDisasterType(option.key)"
+                  :disabled="trainingBusy" @click="selectDisasterType(option.key)"
                 >
                   <span class="dataset-option-card__name">{{ option.label }}</span>
                   <span class="dataset-option-card__desc">{{ option.description }}</span>
@@ -54,7 +55,7 @@
                   :key="option.key"
                   type="button"
                   :class="['dataset-option-card', { 'dataset-option-card--active': disasterSeverity === option.key }]"
-                  @click="selectSeverity(option.key)"
+                  :disabled="trainingBusy" @click="selectSeverity(option.key)"
                 >
                   <span class="dataset-option-card__name">{{ option.label }}</span>
                   <span class="dataset-option-card__desc">{{ option.description }}</span>
@@ -88,6 +89,7 @@
           <div class="scenario-description-card" aria-label="受灾区域说明">
             <h3>受灾区域说明</h3>
             <p>{{ scenarioDisasterDescription }}</p>
+            <label class="scene-description-field">场景备注<textarea v-model="sceneDescription" rows="2" placeholder="填写灾情与区域说明"></textarea></label>
           </div>
 
           <div class="device-access-card" aria-label="应急设备接入">
@@ -152,13 +154,14 @@
             </div>
           </header>
 
-          <div class="algorithm-card-grid">
+          <ExecutionConfig hide-communication v-model="executionOptions" :modes="selectedScenario?.communication_modes || []" :disabled="trainingBusy" @change="executionChanged" />
+          <div class="algorithm-card-grid" style="margin-top:14px">
             <button
               v-for="algo in algorithmCards"
               :key="algo.value"
               type="button"
               :class="['algorithm-card', { 'algorithm-card--active': selectedAlgorithm === algo.value }]"
-              @click="selectAlgorithm(algo.value)"
+               :disabled="trainingBusy" @click="selectAlgorithm(algo.value)"
             >
               <span class="algorithm-card__name">{{ algo.label }}</span>
               <span class="algorithm-card__desc">{{ algo.desc }}</span>
@@ -291,7 +294,7 @@
               <select v-model="priorityObjective" class="field__input">
                 <option value="coverage_first">覆盖优先</option>
                 <option value="balanced">覆盖与时延平衡</option>
-                <option value="capacity_first">容量优先</option>
+                <option value="bandwidth_first">容量优先</option>
               </select>
             </label>
 
@@ -301,8 +304,8 @@
             </label>
 
             <label class="field">
-              <span class="field__label">评估间隔</span>
-              <input v-model.number="evalInterval" type="number" min="1000" max="50000" step="1000" class="field__input" />
+              <span class="field__label">评估间隔（更新轮次）</span>
+              <input v-model.number="evalInterval" type="number" min="1" max="50000" step="1" class="field__input" />
             </label>
 
             <label class="field">
@@ -317,6 +320,9 @@
 
         <div class="action-bar">
           <span class="run-state">当前状态：{{ statusLabel(runStatus) }}</span>
+          <span v-if="modelParameterCount != null">模型参数：{{ modelParameterCount.toLocaleString('zh-CN') }} / 要求 ≥ 5,000,000</span>
+          <button v-if="runStatus === 'completed' && !latestReplayId && activeRunMeta" type="button" class="ghost-button" @click="generateReplayFromTraining(activeRunMeta)">重新生成本次训练回放</button>
+          <a v-if="latestReplayId" :href="`#/replay?replay_id=${latestReplayId}`">查看本次训练回放</a>
           <button
             type="button"
             class="primary-button train-button"
@@ -392,6 +398,8 @@
               <option value="暴雨">暴雨</option>
               <option value="台风">台风</option>
               <option value="地震">地震</option>
+              <option value="洪水">洪水</option>
+              <option value="泥石流">泥石流</option>
             </select>
             <button type="button" class="primary-button" @click="fetchTrainingHistory">查询</button>
           </div>
@@ -483,6 +491,12 @@
           </div>
 
           <div v-else class="history-detail">
+            <div v-if="historyDetail" class="history-artifact-actions">
+              <a :href="trainingArtifactUrl('metadata')" class="ghost-button" download>导出训练配置与参数量</a>
+              <a :href="trainingArtifactUrl('metrics')" class="ghost-button" download>导出训练指标</a>
+              <a v-if="historyDetail.events_available" :href="trainingArtifactUrl('events')" class="ghost-button" download>下载完整训练日志</a>
+              <a v-if="historyDetail.checkpoint_exists" :href="trainingArtifactUrl('checkpoint')" class="ghost-button" download>{{ historyDetail.logic_type === 'reinforcement_learning' ? '下载模型权重' : '下载控制器配置' }}</a>
+            </div>
             <div class="history-detail__cards">
               <article v-for="card in historyDetailSummaryCards" :key="card.label">
                 <small>{{ card.label }}</small>
@@ -563,6 +577,9 @@
               <section class="history-detail__block">
                 <h3>产物信息</h3>
                 <dl>
+                  <div><dt>模型参数规模</dt><dd>{{ historyDetail?.parameter_count == null ? '此历史记录未计量' : historyDetail.parameter_count.toLocaleString('zh-CN') }} / 要求 ≥ 5,000,000</dd></div>
+                  <div v-if="historyDetail?.replay_session_id"><dt>训练回放</dt><dd><a :href="`#/replay?replay_id=${historyDetail.replay_session_id}`">查看本次训练回放</a></dd></div>
+                  <div><dt>资源配置逻辑</dt><dd>{{ historyDetail?.logic_type || 'reinforcement_learning' }}</dd></div>
                   <div>
                     <dt>Checkpoint</dt>
                     <dd>{{ historyDetail?.checkpoint_path || historyDetailRecord?.checkpoint_path || "--" }}</dd>
@@ -641,6 +658,14 @@ import {
   userNodeCountLogKey,
 } from "../utils/scenarioNodeMetrics";
 
+import ExecutionConfig from "./ExecutionConfig.vue";
+const executionOptions = ref({ logic_type: "reinforcement_learning", transport_mode: "direct", delivery_mode: "broadcast", communication_mode: null });
+const sceneDescription = ref("");
+const modelParameterCount = ref(null);
+const latestReplayId = ref("");
+const trainingBusy = computed(() => ["starting", "initializing", "running", "cancelling"].includes(runStatus.value));
+const executionChanged = options => appendTrainingEvent(`已切换资源配置逻辑及模式：${JSON.stringify(options)}`, "ui_action");
+import { scenarioGroupKey, scenarioGradeKey, disasterOptions, scenariosForGroup, preferredScenario } from "../utils/scenarioSelection";
 const API_BASE = rescueApiBase;
 const SCENE_STORAGE_KEY = "prototype-training-scenes";
 const SCENE_ACCESS_TIMEOUT_MS = 45000;
@@ -752,7 +777,7 @@ let eventSource = null;
 let preserveSnapshotAccessDevices = false;
 let lastScenarioUserNodeLogKey = "";
 
-const trainingTerminalLines = computed(() => terminalHistoryLines.value.slice(-500));
+const trainingTerminalLines = computed(() => terminalHistoryLines.value.slice(-Math.max(10, Number(logWindow.value) || 50)));
 const trainingTerminalStatus = computed(() => {
   const normalized = String(runStatus.value || "idle").toLowerCase();
   if (normalized === "idle") return "idle";
@@ -842,7 +867,7 @@ const coverageTarget = ref(85);
 const trafficLoadProfile = ref("high");
 const priorityObjective = ref("coverage_first");
 const logWindow = ref(50);
-const evalInterval = ref(5000);
+const evalInterval = ref(4);
 const autoReplay = ref(true);
 
 const algorithmCards = [
@@ -858,8 +883,8 @@ const paramTabs = [
   { key: "simulation", label: "仿真场景参数" },
 ];
 
-const scenarioSourceKey = (scenario) => scenario?.source_scenario || String(scenario?.name || "").split("__")[0] || "";
-const scenarioSeverityKey = (scenario) => scenario?.severity_level || String(scenario?.name || "").split("__")[1] || "";
+const scenarioSourceKey = scenarioGroupKey;
+const scenarioSeverityKey = scenarioGradeKey;
 const scenarioDisasterLabel = (scenario) => {
   const display = scenario?.display_name || "";
   const displayName = display.includes("/") ? display.split("/")[0].trim() : display;
@@ -1015,7 +1040,7 @@ const selectedScenarioLabel = computed(() =>
   selectedScenario.value ? displayScenarioWithSeverity(selectedScenario.value) : "未加载"
 );
 const visibleDeviceRowsForLayout = computed(() => Math.min(accessDevices.value.length, 6));
-const pageHeight = computed(() => 1930 + Math.max(0, visibleDeviceRowsForLayout.value - 2) * 38);
+const pageHeight = computed(() => 2450 + Math.max(0, visibleDeviceRowsForLayout.value - 2) * 38);
 
 const gridBounds = computed(() => {
   const rows = Math.max(1, Number(selectedScenario.value?.region_grid?.rows || selectedScenario.value?.grid_size || 24));
@@ -1028,29 +1053,9 @@ const gridBounds = computed(() => {
   };
 });
 
-const disasterScenarioOptions = computed(() => {
-  const byScenario = new Map();
-  scenarios.value.forEach((scenario) => {
-    const key = scenarioSourceKey(scenario);
-    if (!key || byScenario.has(key)) return;
-    const count = scenarios.value.filter((item) => scenarioSourceKey(item) === key).length;
-    byScenario.set(key, {
-      key,
-      label: scenarioDisasterLabel(scenario),
-      description: `${count} 个等级 / ${scenarioDisasterLabel(scenario)}`,
-    });
-  });
-  return [...byScenario.values()].sort((left, right) =>
-    compareDisasterScenarioOrder([left.label, left.key], [right.label, right.key])
-  );
-});
+const disasterScenarioOptions = computed(() => disasterOptions(scenarios.value));
 
-const severityScenariosForSelectedType = computed(() =>
-  scenarios.value
-    .filter((scenario) => scenarioSourceKey(scenario) === disasterType.value)
-    .slice()
-    .sort((left, right) => severityRank(left) - severityRank(right))
-);
+const severityScenariosForSelectedType = computed(() => scenariosForGroup(scenarios.value, disasterType.value));
 
 const disasterSeverityOptions = computed(() =>
   severityScenariosForSelectedType.value.map((scenario) => severityOptionFromScenario(scenario))
@@ -1315,7 +1320,8 @@ const rewardModeCards = computed(() => {
 
 const actionButtonLabel = computed(() => {
   if (isStarting.value) return "启动中...";
-  if (runStatus.value === "running") return "停止训练";
+  if (trainingBusy.value) return "停止训练";
+  if (executionOptions.value.logic_type !== "reinforcement_learning") return "执行资源配置";
   return "启动训练";
 });
 
@@ -1420,6 +1426,7 @@ const trainingScenarioTypeName = (record) =>
 
 const historyDetailTitle = computed(() => `${trainingScenarioName(historyDetail.value || historyDetailRecord.value)}训练结果`);
 
+const trainingArtifactUrl = type => `${API_BASE}/train/artifacts/download?run_dir=${encodeURIComponent(historyDetail.value?.run_dir || "")}&type=${encodeURIComponent(type)}`;
 const historyDetailTrainConfig = computed(() => historyDetail.value?.config?.train || {});
 const historyDetailAlgorithmConfig = computed(() => historyDetail.value?.config?.algorithm || {});
 
@@ -1523,6 +1530,9 @@ const statusLabel = (status) => {
     completed: "已完成",
     failed: "失败",
     stopped: "已停止",
+    cancelled: "已取消",
+    cancelling: "取消中",
+    initializing: "初始化中",
     disconnected: "连接中断",
     error: "失败",
   };
@@ -1536,8 +1546,8 @@ const statusBadgeClass = (status) => {
 };
 
 const handleMainAction = () => {
-  if (runStatus.value === "running") {
-    stopTraining();
+  if (trainingBusy.value) {
+    void stopTraining();
   } else {
     startTraining();
   }
@@ -1558,18 +1568,7 @@ const syncScenarioSelectors = () => {
   disasterSeverity.value = scenarioSeverityKey(scenario);
 };
 
-const preferredScenarioForSource = (sourceKey, fallbackSeverityKey = "") => {
-  const candidates = scenarios.value.filter((scenario) => scenarioSourceKey(scenario) === sourceKey);
-  if (!candidates.length) return null;
-  if (fallbackSeverityKey) {
-    const fallback = candidates.find((scenario) => scenarioSeverityKey(scenario) === fallbackSeverityKey);
-    if (fallback) return fallback;
-  }
-  const severityKey = preferredDisasterSeverityKey(
-    candidates.map((scenario) => ({ key: scenarioSeverityKey(scenario), label: severityLabel(scenario) }))
-  );
-  return candidates.find((scenario) => scenarioSeverityKey(scenario) === severityKey) || candidates[0];
-};
+const preferredScenarioForSource = (sourceKey, severityKey = "") => preferredScenario(scenarios.value, sourceKey, severityKey || "level_4");
 
 const selectScenarioByParts = (sourceKey, severityKey = "") => {
   const next = preferredScenarioForSource(sourceKey, severityKey);
@@ -1586,7 +1585,7 @@ const selectDisasterType = (sourceKey) => {
   appendTrainingEvent(`切换灾害场景：${option?.label || formatScenarioName(sourceKey)}。`, "ui_action", {
     source_scenario: sourceKey,
   });
-  selectScenarioByParts(sourceKey);
+  selectScenarioByParts(sourceKey, disasterSeverity.value);
 };
 
 const selectSeverity = (severityKey) => {
@@ -1792,6 +1791,8 @@ const sceneSnapshot = () => ({
   selectedAlgorithm: selectedAlgorithm.value,
   selectedRewardMode: selectedRewardMode.value,
   accessDevices: accessDevices.value,
+  sceneDescription: sceneDescription.value,
+  executionOptions: executionOptions.value,
 });
 
 const saveSceneSnapshot = () => {
@@ -1815,6 +1816,8 @@ const loadSceneSnapshot = () => {
     selectScenarioByParts(snapshot.disasterType, snapshot.disasterSeverity);
   }
   preserveSnapshotAccessDevices = hasSnapshotAccessDevices && selectedScenarioName.value !== previousScenarioName;
+  sceneDescription.value = snapshot.sceneDescription || "";
+  executionOptions.value = snapshot.executionOptions || executionOptions.value;
   selectedAlgorithm.value = snapshot.selectedAlgorithm || selectedAlgorithm.value;
   selectedRewardMode.value = snapshot.selectedRewardMode || selectedRewardMode.value;
   accessDevices.value = hasSnapshotAccessDevices ? snapshot.accessDevices : [];
@@ -1834,16 +1837,15 @@ const fetchScenarios = async () => {
       scenarios.value = scenarioRecordsFromDisasterCatalog(catalogResponse.data?.scenarios).sort(compareScenarioRecords);
     }
     if (scenarios.value.length && !scenarios.value.some((item) => item.name === selectedScenarioName.value)) {
-      selectedScenarioName.value = preferredScenarioForSource(scenarioSourceKey(scenarios.value[0]))?.name || scenarios.value[0].name;
+      selectedScenarioName.value = preferredScenarioForSource("typhoon")?.name || scenarios.value[0].name;
     }
     syncScenarioSelectors();
     appendTrainingEvent(`训练场景列表已加载：${scenarios.value.length} 个场景。`, "backend");
   } catch (error) {
     console.error("Failed to load scenarios", error);
-    scenarios.value = scenarioRecordsFromDisasterCatalog([]).sort(compareScenarioRecords);
-    selectedScenarioName.value = preferredScenarioForSource(scenarioSourceKey(scenarios.value[0]))?.name || scenarios.value[0]?.name || "";
-    syncScenarioSelectors();
-    loadError.value = `后端场景接口暂不可用，已启用本地灾害场景兜底: ${error?.message || "未知错误"}`;
+    scenarios.value = [];
+    selectedScenarioName.value = "";
+    loadError.value = `后端场景接口不可用，请确认服务已启动并点击“刷新场景”：${error?.message || "未知错误"}`;
     appendTrainingEvent(loadError.value, "warn");
   }
 };
@@ -1959,7 +1961,7 @@ const applyTrainingParameters = () => {
   simulationWindowHours.value = clampInteger(simulationWindowHours.value, 1, 72, 6);
   coverageTarget.value = clampInteger(coverageTarget.value, 10, 100, 85);
   logWindow.value = clampInteger(logWindow.value, 10, 200, 50);
-  evalInterval.value = clampInteger(evalInterval.value, 1000, 50000, 5000);
+  evalInterval.value = clampInteger(evalInterval.value, 1, 50000, 4);
 
   const snapshot = {
     algorithm: selectedAlgorithm.value,
@@ -2001,7 +2003,7 @@ const selectAlgorithm = (value) => {
   if (value !== "dqn" && totalTimesteps.value === 40000) {
     totalTimesteps.value = 12000;
   }
-  appendTrainingEvent(`切换训练算法：${selectedAlgorithmLabel.value}。`, "ui_action", { algorithm: value });
+  appendTrainingEvent(`已切换训练算法：${selectedAlgorithmLabel.value}。`, "ui_action", { algorithm: value });
 };
 
 const closeEventSource = () => {
@@ -2044,7 +2046,8 @@ const generateReplayFromTraining = async (runMeta) => {
       scenario_name: runMeta.scenarioName,
       env_type: "multimodal",
       algorithm: runMeta.algorithm,
-      checkpoint_path: checkpointPath,
+      checkpoint_path: runMeta.checkpointPath || checkpointPath,
+      ...runMeta.request,
       reward_mode: runMeta.rewardMode,
       evaluation_protocol: runMeta.evaluationProtocol,
       stochastic_eval: true,
@@ -2055,6 +2058,7 @@ const generateReplayFromTraining = async (runMeta) => {
 
     let replayMessage = "训练完成后已自动生成后端回放，可在回放页刷新列表后查看。";
     if (data?.replay_session_id) {
+      latestReplayId.value = data.replay_session_id;
       setActiveReplaySessionId(data.replay_session_id);
       replayMessage = `训练完成后已自动生成后端回放：${data.replay_session_id}。`;
     } else {
@@ -2076,7 +2080,7 @@ const generateReplayFromTraining = async (runMeta) => {
     appendTrainingTerminalLine(`后端响应：${replayMessage}`, { level: "REPLAY", source: "BACKEND" });
   } catch (error) {
     console.warn("Training replay generation skipped", error);
-    const replayErrorMessage = "训练结果和曲线已完成归档，后续回放验证使用高覆盖率记录继续展示。";
+    const replayErrorMessage = `训练已完成，但回放生成失败：${error?.response?.data?.detail || error.message}。请保留日志并重试生成。`;
     eventLog.value = [
       ...eventLog.value.slice(-79),
       {
@@ -2245,7 +2249,8 @@ const trainingStreamMessage = (payload) => {
   if (payload?.type === "completed") return completedTerminalMessage(eventPayload);
   if (payload?.type === "status" && eventPayload?.state) {
     const stepText = trainingStepText(eventPayload);
-    return `训练状态：${eventPayload.state}${stepText ? ` | ${stepText}` : ""}`;
+    if (eventPayload.state === "completed" && eventPayload.logic_type && eventPayload.logic_type !== "reinforcement_learning") return `资源配置执行完成：logic_type=${eventPayload.logic_type}，执行 ${eventPayload.step} 步；未训练神经模型。`;
+    return `状态变化：${eventPayload.state}${stepText ? ` | ${stepText}` : ""}`;
   }
   if (payload?.type) return `训练事件：${payload.type}`;
   return "训练事件";
@@ -2270,7 +2275,7 @@ const subscribeToEvents = (runId) => {
   eventSource = new EventSource(`${API_BASE}/train/${runId}/stream`);
 
   eventSource.onopen = () => {
-    appendTrainingTerminalLine(`后端响应：训练 SSE 已连接 run_id=${runId}。`, { level: "OK", source: "BACKEND" });
+    appendTrainingTerminalLine(`已建立训练事件流连接 run_id=${runId}。`, { level: "OK", source: "BACKEND" });
   };
 
   eventSource.onmessage = (event) => {
@@ -2288,7 +2293,12 @@ const subscribeToEvents = (runId) => {
         return;
       }
 
-      eventLog.value = [...eventLog.value, payload].slice(-80);
+      eventLog.value = [...eventLog.value, payload].slice(-Math.max(10, logWindow.value));
+      if (payload.type === "model") modelParameterCount.value = payload.payload?.parameter_count;
+      if (payload.type === "replay" && payload.payload?.replay_session_id) {
+        latestReplayId.value = payload.payload.replay_session_id;
+        setActiveReplaySessionId(latestReplayId.value);
+      }
       appendTrainingTerminalLine(trainingStreamMessage(payload), {
         level: trainingStreamLevel(payload),
         source: "BACKEND",
@@ -2298,7 +2308,12 @@ const subscribeToEvents = (runId) => {
       if (payload.type === "status" && payload.payload?.state) {
         runStatus.value = payload.payload.state;
         if (payload.payload.state === "completed" && activeRunMeta.value?.runId === runId) {
-          void generateReplayFromTraining(activeRunMeta.value);
+          activeRunMeta.value.checkpointPath = `${payload.payload.artifact_dir}/${activeRunMeta.value.algorithm}_policy.pt`;
+          if (payload.payload.replay_session_id) {
+            latestReplayId.value = payload.payload.replay_session_id;
+            setActiveReplaySessionId(latestReplayId.value);
+          }
+          void fetchTrainingHistory();
         }
       }
     } catch (error) {
@@ -2314,7 +2329,7 @@ const subscribeToEvents = (runId) => {
 };
 
 const startTraining = async () => {
-  if (!selectedScenarioName.value) return;
+  if (!selectedScenarioName.value || trainingBusy.value) return;
 
   const trainingBaseStations = buildTrainingBaseStations(accessDevices.value, { asPlanned: true });
   isStarting.value = true;
@@ -2347,6 +2362,9 @@ const startTraining = async () => {
       },
     ];
   runStatus.value = "starting";
+  latestReplayId.value = "";
+  modelParameterCount.value = null;
+  appendTrainingTerminalLine("准备启动训练。", { level: "ACTION" });
   closeEventSource();
 
   try {
@@ -2365,7 +2383,15 @@ const startTraining = async () => {
       { level: "CONFIG" }
     );
 
-    const { data } = await axios.post(`${API_BASE}/train`, {
+    const request = {
+      ...executionOptions.value,
+      simulation_window_hours: simulationWindowHours.value,
+      coverage_target: coverageTarget.value,
+      traffic_load_profile: trafficLoadProfile.value,
+      priority_objective: priorityObjective.value,
+      log_window: logWindow.value,
+      auto_replay: autoReplay.value,
+      scene_description: sceneDescription.value,
       scenario_name: selectedScenarioName.value,
       env_type: envType.value,
       algorithm: selectedAlgorithm.value,
@@ -2381,8 +2407,10 @@ const startTraining = async () => {
       clip_range: clipRange.value,
       eval_interval: evalInterval.value,
       custom_base_stations: trainingBaseStations,
-    });
-    appendTrainingTerminalLine(`后端响应：训练任务已创建 run_id=${data.run_id || "--"}。`, {
+    };
+    appendTrainingTerminalLine(`POST /api/train 请求内容：${JSON.stringify(request)}`, { level: "CONFIG" });
+    const { data } = await axios.post(`${API_BASE}/train`, request);
+    appendTrainingTerminalLine(`训练任务已启动 run_id=${data.run_id || "--"}。`, {
       level: "OK",
       source: "BACKEND",
     });
@@ -2393,6 +2421,7 @@ const startTraining = async () => {
       algorithm: selectedAlgorithm.value,
       rewardMode,
       evaluationProtocol: evaluationProtocol.value,
+      request,
     };
 
     subscribeToEvents(data.run_id);
@@ -2406,18 +2435,15 @@ const startTraining = async () => {
   }
 };
 
-const stopTraining = () => {
-  closeEventSource();
-  runStatus.value = "stopped";
-  appendTrainingTerminalLine("前端操作：用户手动停止训练。", { level: "ACTION" });
-  eventLog.value = [
-    ...eventLog.value,
-    {
-      type: "status",
-      timestamp: Date.now() / 1000,
-      message: "用户手动停止了训练。",
-    },
-  ];
+const stopTraining = async () => {
+  if (!activeRunMeta.value?.runId) return;
+  try {
+    await axios.post(`${API_BASE}/train/${activeRunMeta.value.runId}/cancel`);
+    runStatus.value = "cancelling";
+    appendTrainingTerminalLine("已请求取消训练，等待后端完成当前计算步骤。", { level: "ACTION" });
+  } catch (error) {
+    actionError.value = `取消失败：${error.message}`;
+  }
 };
 
 watch(selectedScenario, (scenario) => {
@@ -2438,11 +2464,23 @@ watch([historyFilterAlgorithm, historyFilterScenario], () => {
   historyPage.value = 1;
 });
 
+const draftFields = { totalTimesteps, learningRate, discountFactor, batchSize, rolloutSteps, entropyCoef, clipRange, envType, stochasticEval, simulationWindowHours, coverageTarget, trafficLoadProfile, priorityObjective, logWindow, evalInterval, autoReplay, executionOptions, sceneDescription };
+try {
+  const draft = JSON.parse(localStorage.getItem("rescuenet-training-draft-v2") || "{}");
+  for (const [key, field] of Object.entries(draftFields)) if (key in draft) field.value = draft[key];
+} catch { /* A corrupt draft must not block the page. */ }
+watch(Object.values(draftFields), () => {
+  localStorage.setItem("rescuenet-training-draft-v2", JSON.stringify(Object.fromEntries(Object.entries(draftFields).map(([key, field]) => [key, field.value]))));
+}, { deep: true });
 onMounted(fetchScenarios);
 onBeforeUnmount(closeEventSource);
 </script>
 
 <style scoped>
+.history-artifact-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}.history-artifact-actions a{text-decoration:none;display:inline-flex;align-items:center;min-height:40px;padding:8px 14px}
+
+.scene-description-field{display:flex;flex-direction:column;gap:8px;margin-top:12px;font-size:14px;color:#17315d}.scene-description-field textarea{padding:10px 12px;background:white;border:1px solid #b8cce8;border-radius:6px;color:#17315d;font:inherit;resize:vertical}
+
 /* ===== Page shell ===== */
 .training-page {
   position: relative;
@@ -3393,19 +3431,19 @@ onBeforeUnmount(closeEventSource);
 .dataset-option-grid {
   display: grid;
   gap: 8px;
-  max-height: 72px;
-  overflow-y: auto;
-  padding-right: 2px;
-  scrollbar-width: thin;
+  overflow: visible;
 }
 
-.dataset-option-grid--scenario,
+.dataset-option-grid--scenario {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .dataset-option-grid--severity {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .dataset-option-card {
-  min-height: 60px;
+  min-height: 84px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -3441,6 +3479,8 @@ onBeforeUnmount(closeEventSource);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.dataset-option-card__desc { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 
 .dataset-option-card__name {
   font-size: 14px;

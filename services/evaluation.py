@@ -22,6 +22,7 @@ from models.a3c_policy import A3CPolicy
 from models.mppo_policy import MPPOPolicy
 from models.hmarl_policy import HMARLPolicy
 from planning.hierarchical_marl import HierarchicalMARLPlanner
+from services.resource_control import execution_evidence, TRANSPORT_LABELS, DELIVERY_LABELS
 
 REAL_MAP_WIDTH = 5000
 REAL_MAP_HEIGHT = 5000
@@ -280,7 +281,22 @@ def evaluate_policy(
         )
         while not done:
             hierarchy_plan = None
-            if isinstance(policy, HMARLPolicy):
+            selected_mode = getattr(env, "execution_options", {}).get("communication_mode")
+            if hasattr(policy, "select_action"):
+                action_value = policy.select_action(env, obs)
+            elif selected_mode:
+                # Evaluate the actual policy conditioned on the selected communication mode.
+                tensor = torch.as_tensor(obs, dtype=torch.float32, device=policy.device).unsqueeze(0)
+                with torch.no_grad():
+                    output = policy(tensor)
+                    logits = output[0] if isinstance(output, tuple) else output
+                    mask = env.get_action_mask().copy()
+                    mask &= np.arange(len(mask)) % env.num_comm_modes == env.communication_modes.index(selected_mode)
+                    if not mask.any():
+                        raise ValueError("当前模式没有可执行动作")
+                    logits = logits.masked_fill(~torch.as_tensor(mask, device=policy.device).unsqueeze(0), -float("inf"))
+                    action_value = int(logits.argmax(-1).item()) if deterministic else int(torch.distributions.Categorical(logits=logits).sample().item())
+            elif isinstance(policy, HMARLPolicy):
                 action_value, hierarchy_plan = select_hmarl_action(env, policy, obs, deterministic=deterministic)
             elif isinstance(policy, DQNNetwork):
                 if dqn_use_lookahead:
@@ -310,6 +326,7 @@ def evaluate_policy(
             step_entry = {
                 "step": steps,
                 "action_index": action_value,
+                "deployment_applied": bool(info.get("deployment_applied", True)),
                 "action_desc": _decode_multimodal_action(env, action_value),
                 "reward": float(reward),
                 "post_state": state_snapshot,
@@ -318,11 +335,18 @@ def evaluate_policy(
                 "broadcast_delta": state_snapshot.get("broadcast_ratio", 0.0)
                 - prev_snapshot.get("broadcast_ratio", 0.0),
             }
+            step_entry["execution"] = dict(getattr(env, "latest_delivery", {}))
+            step_entry["execution"].update(transport_mode=getattr(env, "execution_options", {}).get("transport_mode", "direct"), logic_type=getattr(env, "execution_options", {}).get("logic_type", "reinforcement_learning"))
             if hierarchy_plan:
                 step_entry["hierarchy"] = _summarize_hmarl_plan(hierarchy_plan)
             episode_report["steps"].append(step_entry)
             latest_step = episode_report["steps"][-1]
             step_messages = _format_step_lines(latest_step)
+            if step_messages:
+                execution = step_entry["execution"]
+                if not step_entry["deployment_applied"]:
+                    step_messages[0] += " | 动作未执行（重复部署或预算耗尽）"
+                step_messages[0] += f" | {TRANSPORT_LABELS[execution['transport_mode']]} | {DELIVERY_LABELS.get(execution.get('delivery_mode'), '--')} | 接收人数={execution.get('recipient_count', 0)}"
             if step_messages:
                 _emit_progress(
                     progress_callback,
@@ -359,7 +383,14 @@ def evaluate_policy(
         episode_report["termination_reason"] = last_info.get("reason", "episode_finished")
         episode_report["steps_taken"] = steps
         episode_report["station_recovery_summary"] = _build_station_recovery_summary(episode_report)
+        episode_report["execution_evidence"] = execution_evidence(env)
         episode_report["deployment_plan"] = _build_deployment_plan(episode_report, env)
+        episode_report["deployment_plan"]["execution_evidence"] = episode_report["execution_evidence"]
+        evidence = episode_report["execution_evidence"]
+        utilization = evidence["theoretical_bandwidth_utilization"]
+        utilization_text = f"{utilization:.2%}" if utilization is not None else "无可用带宽"
+        modes_text = "；".join(f"{row['label']}={'执行' if row['selected'] else '未选择'}({row['recipient_count']}人)" for row in evidence["mode_records"])
+        _emit_progress(progress_callback, {"type": "execution_evidence", "payload": evidence, "message": f"执行核验：logic_type={evidence['logic_type']}；{modes_text}；单用户理论最大带宽={evidence['theoretical_max_bandwidth_mbps']:.2f} Mbps；理论带宽资源利用率={utilization_text}。"})
         reports.append(episode_report)
         for line in _format_station_recovery_lines(episode_report["station_recovery_summary"]):
             _emit_progress(
@@ -402,6 +433,9 @@ def export_episode_scene(report: Dict[str, Any], env, output_dir: Path) -> Dict[
 
     disaster_scene = _build_scene_payload(report, env, include_deployments=False)
     deployment_scene = _build_scene_payload(report, env, include_deployments=True)
+    for scene in (disaster_scene, deployment_scene):
+        scene["execution_evidence"] = report.get("execution_evidence")
+        scene["request_context"] = report.get("request_context", {})
     deployment_plan = report.get("deployment_plan") or _build_deployment_plan(report, env)
 
     disaster_path = export_dir / "disaster_scene.json"
@@ -416,6 +450,7 @@ def export_episode_scene(report: Dict[str, Any], env, output_dir: Path) -> Dict[
         "scenario_name": scenario_name,
         "scenario_label": _scenario_display_label(scenario_name),
         "episode": episode,
+        "execution_evidence": report.get("execution_evidence"),
         "slug": slug,
         "export_dir": str(export_dir),
         "disaster_scene_path": str(disaster_path),
@@ -697,6 +732,8 @@ def _build_deployment_plan(report: Dict[str, Any], env) -> Dict[str, Any]:
     device_counts: Dict[str, int] = {}
 
     for step in report.get("steps", []) or []:
+        if step.get("deployment_applied") is False:
+            continue
         action_desc = step.get("action_desc") or {}
         location = action_desc.get("location")
         if not _valid_position(location):
@@ -924,6 +961,8 @@ def _scene_station_status_counts(nodes: List[Dict[str, Any]]) -> Dict[str, int]:
 def _deployment_points(report: Dict[str, Any]) -> List[Dict[str, Any]]:
     points: List[Dict[str, Any]] = []
     for step in report.get("steps", []) or []:
+        if step.get("deployment_applied") is False:
+            continue
         action_desc = step.get("action_desc") or {}
         location = action_desc.get("location")
         if not _valid_position(location):
@@ -1154,6 +1193,8 @@ def _collect_deployed_station_nodes(report: Dict[str, Any], env) -> List[Dict[st
     seen = set()
 
     for step in report.get("steps", []) or []:
+        if step.get("deployment_applied") is False:
+            continue
         action_desc = step.get("action_desc") or {}
         location = action_desc.get("location")
         if not _valid_position(location):
@@ -1270,6 +1311,10 @@ def _scenario_display_label(value: Any) -> str:
         return "台风灾后残余网络"
     if "earthquake" in lower or "地震" in text:
         return "地震灾后断链恢复"
+    if "debris_flow" in lower or "泥石流" in text:
+        return "泥石流山区通信保障"
+    if "rainstorm" in lower or "暴雨" in text:
+        return "暴雨城市内涝通信恢复"
     if (
         "rainstorm" in lower
         or "flood" in lower
@@ -1314,6 +1359,7 @@ def _capture_network_state(env, info: Dict[str, Any]) -> Dict[str, Any]:
         "reward_breakdown": info.get("reward_breakdown", {}),
         "evaluation_protocol": info.get("evaluation_protocol", getattr(env, "evaluation_protocol", "standard")),
         "residual_base_stations": info.get("residual_base_stations", []),
+        "execution_evidence": execution_evidence(env),
     }
 
     user_details = _extract_user_details(env)

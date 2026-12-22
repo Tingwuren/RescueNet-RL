@@ -292,6 +292,8 @@ class ReplaySessionManager:
             "geo_bounds": (response_payload.get("scene_export") or {}).get("deployment_scene", {}).get("geo_bounds")
             or (response_payload.get("scene_export") or {}).get("disaster_scene", {}).get("geo_bounds"),
             "node_count_total": max((int(frame.get("node_count_total") or len(frame.get("nodes") or [])) for frame in frames), default=0),
+            "execution_evidence": report.get("execution_evidence"),
+            "logic_type": request_payload.get("logic_type", "reinforcement_learning"),
             "summary": summary,
             "artifacts": {
                 "session_dir": str(session_dir),
@@ -390,6 +392,14 @@ class ReplaySessionManager:
         nodes = [*users, *stations]
         connected_users = sum(1 for node in users if node.get("connected"))
         broadcast_users = sum(1 for node in users if node.get("broadcast_served"))
+        links = self._connectivity_links(users, stations)
+        evidence = state.get("execution_evidence") or {}
+        routes = {f"user:{path['user_id']}": f"user:{path['relay_user_id']}" for record in evidence.get("allocations", []) for path in record.get("relay_paths", [])}
+        for link in links:
+            if link["src"] in routes and link["src"] != routes[link["src"]]:
+                link["dst"] = routes[link["src"]]
+                link["transport_mode"] = "relay"
+                link["hop_count"] = 2
         return {
             "frame_index": frame_index,
             "frameIndex": frame_index,
@@ -402,7 +412,8 @@ class ReplaySessionManager:
             "loss": max(0.0, min(1.0, 1.0 - coverage)),
             "disaster": 1,
             "nodes": nodes,
-            "links": self._connectivity_links(users, stations),
+            "links": links,
+            "execution_evidence": state.get("execution_evidence"),
             "coverageRatio": coverage,
             "coverage_ratio": coverage,
             "broadcastRatio": broadcast,
@@ -838,6 +849,24 @@ class ReplaySessionManager:
 
     def _frame_acceptance_metrics(self, frame: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
         metrics = frame.get("metrics") or {}
+        runtime = frame.get("execution_evidence")
+        if runtime:
+            peak = runtime.get("theoretical_max_bandwidth_mbps", 0)
+            utilization = runtime.get("theoretical_bandwidth_utilization")
+            return {
+                "single_user_theoretical_max_mbps": peak, "single_user_theoretical_target_mbps": 40,
+                "single_user_theoretical_passed": peak >= 40,
+                "theoretical_bandwidth_utilization": utilization,
+                "theoretical_bandwidth_utilization_target": .95,
+                "theoretical_bandwidth_utilization_passed": utilization is not None and utilization >= .95,
+                "theoretical_total_capacity_mbps": runtime.get("available_bandwidth_mbps"),
+                "theoretical_allocated_bandwidth_mbps": runtime.get("allocated_bandwidth_mbps"),
+                "theoretical_demand_mbps": sum(_finite_float(node.get("demand"), 0.) for node in frame.get("nodes", []) if node.get("type") == "USER"),
+                "connected_user_demand_mbps": runtime.get("allocated_bandwidth_mbps", 0.),
+                "deployment_capacity_mbps": runtime.get("available_bandwidth_mbps", 0.),
+                "acceptance_passed": bool(runtime.get("bandwidth_pass") and runtime.get("utilization_pass")),
+                "evidence": runtime.get("bandwidth_basis"), "source": "runtime_allocations", "events": [],
+            }
         frame_index = int(frame.get("frame_index", frame.get("frameIndex", 0)) or 0)
         nodes = list(frame.get("nodes") or [])
         users = [node for node in nodes if node.get("type") == "USER"]

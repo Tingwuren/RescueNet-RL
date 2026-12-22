@@ -1,4 +1,6 @@
 const scenarioNameMap = {
+  rainstorm_urban_waterlogging: "暴雨城市内涝通信恢复",
+  debris_flow_mountain: "泥石流山区通信保障",
   typhoon_residual: "台风灾后残余网络",
   flood_no_residual: "洪水孤岛通信恢复",
   earthquake_residual: "地震灾后断链恢复",
@@ -6,14 +8,14 @@ const scenarioNameMap = {
   super_typhoon__level_2: "台风灾后残余网络",
   super_typhoon__level_3: "台风灾后残余网络",
   super_typhoon__level_4: "台风灾后残余网络",
-  extreme_rainstorm__level_1: "洪水孤岛通信恢复",
-  extreme_rainstorm__level_2: "洪水孤岛通信恢复",
-  extreme_rainstorm__level_3: "洪水孤岛通信恢复",
-  extreme_rainstorm__level_4: "洪水孤岛通信恢复",
-  water_disaster__level_1: "洪水孤岛通信恢复",
-  water_disaster__level_2: "洪水孤岛通信恢复",
-  water_disaster__level_3: "洪水孤岛通信恢复",
-  water_disaster__level_4: "洪水孤岛通信恢复",
+  extreme_rainstorm__level_1: "暴雨城市内涝通信恢复",
+  extreme_rainstorm__level_2: "暴雨城市内涝通信恢复",
+  extreme_rainstorm__level_3: "暴雨城市内涝通信恢复",
+  extreme_rainstorm__level_4: "暴雨城市内涝通信恢复",
+  water_disaster__level_1: "暴雨城市内涝通信恢复",
+  water_disaster__level_2: "暴雨城市内涝通信恢复",
+  water_disaster__level_3: "暴雨城市内涝通信恢复",
+  water_disaster__level_4: "暴雨城市内涝通信恢复",
   destructive_earthquake__level_1: "地震灾后断链恢复",
   destructive_earthquake__level_2: "地震灾后断链恢复",
   destructive_earthquake__level_3: "地震灾后断链恢复",
@@ -26,6 +28,7 @@ const disasterTypeMap = {
   rainstorm: "暴雨灾害",
   flood: "洪水灾害",
   wildfire: "山火灾害",
+  debris_flow: "泥石流灾害",
 };
 
 const plainDisasterNameMap = {
@@ -35,7 +38,8 @@ const plainDisasterNameMap = {
   destructive_earthquake: "地震",
   rainstorm: "暴雨",
   extreme_rainstorm: "暴雨",
-  flood: "暴雨",
+  flood: "洪水",
+  debris_flow: "泥石流",
 };
 
 export const normalizeDisasterDisplayText = (value) =>
@@ -52,6 +56,8 @@ export const formatScenarioName = (name) => {
   if (scenarioNameMap[lower]) return scenarioNameMap[lower];
   if (lower.includes("typhoon") || text.includes("台风")) return "台风灾后残余网络";
   if (lower.includes("earthquake") || text.includes("地震")) return "地震灾后断链恢复";
+  if (lower.includes("debris_flow") || text.includes("泥石流")) return "泥石流山区通信保障";
+  if (lower.includes("rainstorm") || text.includes("暴雨")) return "暴雨城市内涝通信恢复";
   if (
     lower.includes("rainstorm") ||
     lower.includes("flood") ||
@@ -79,7 +85,8 @@ export const formatPlainDisasterName = (...values) => {
     if (plainDisasterNameMap[lower]) return plainDisasterNameMap[lower];
     if (lower.includes("earthquake") || text.includes("地震")) return "地震";
     if (lower.includes("rainstorm") || lower.includes("water_disaster") || lower.includes("water disaster") || text.includes("暴雨") || text.includes("水灾")) return "暴雨";
-    if (lower.includes("flood") || text.includes("洪水")) return "暴雨";
+    if (lower.includes("flood") || text.includes("洪水")) return "洪水";
+    if (lower.includes("debris_flow") || text.includes("泥石流")) return "泥石流";
     if (lower.includes("typhoon") || text.includes("台风")) return "台风";
   }
   return "";

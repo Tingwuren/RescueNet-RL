@@ -76,3 +76,6 @@ textarea:focus-visible,
 a:focus-visible {
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
 }
+
+:where(button,a,input,select,textarea):focus-visible { outline: 3px solid #338be6; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }

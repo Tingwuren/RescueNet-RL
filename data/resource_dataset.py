@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -66,6 +67,8 @@ class DisasterScenario:
     severity_level: Optional[str] = None
     severity_label: Optional[str] = None
     display_name: Optional[str] = None
+    damage_rate: Optional[float] = None
+    offline_rate: Optional[float] = None
     candidate_locations: Optional[List[Tuple[int, int]]] = None
 
     def get_reward_profile(self, key: Optional[str] = None) -> "RewardProfile":
@@ -137,6 +140,14 @@ class ResourceDataset:
         self._scenarios = {
             entry["name"]: self._parse_scenario(entry) for entry in scenario_entries
         }
+        # Keep the five acceptance scenarios available alongside imported severity data.
+        # The source keys and user counts remain stable across training and replay.
+        standard_path = Path(__file__).with_name("scenarios.json")
+        if self.dataset_path.resolve() != standard_path.resolve():
+            standard = json.loads(standard_path.read_text(encoding="utf-8"))
+            for entry in standard.get("scenarios", []):
+                self._scenarios.setdefault(entry["name"], self._parse_scenario(entry))
+        self._add_missing_severity_levels()
         if not self._scenarios:
             raise ValueError("Dataset does not contain any scenarios.")
 
@@ -186,12 +197,51 @@ class ResourceDataset:
             severity_level=data.get("severity_level"),
             severity_label=data.get("severity_label"),
             display_name=data.get("display_name") or data.get("label"),
+            damage_rate=data.get("damage_rate"),
+            offline_rate=data.get("offline_rate"),
             candidate_locations=[
                 (int(item[0]), int(item[1]))
                 for item in data.get("candidate_locations", [])
                 if isinstance(item, (list, tuple)) and len(item) >= 2
             ] or None,
         )
+
+    def _add_missing_severity_levels(self) -> None:
+        """Preserve imported grades and give ungraded simulation types real presets.
+
+        New presets change available bandwidth and availability in the environment;
+        the existing base scenario remains the level-4 record and keeps its key.
+        """
+        presets = [("level_1", "一般", .08, .02, 1.8),
+                   ("level_2", "中等", .22, .08, 1.5),
+                   ("level_3", "严重", .45, .22, 1.2),
+                   ("level_4", "特别严重", .68, .38, 1.0)]
+        for base in list(self._scenarios.values()):
+            if base.severity_level or any(
+                s.disaster_type == base.disaster_type and s.severity_level
+                for s in self._scenarios.values()
+            ):
+                continue
+            for key, label, damage, offline, factor in presets:
+                scenario = base if key == "level_4" else deepcopy(base)
+                scenario.name = base.name if key == "level_4" else f"{base.name}__{key}"
+                scenario.source_scenario = base.name
+                scenario.severity_level = key
+                scenario.severity_label = label
+                scenario.damage_rate = damage
+                scenario.offline_rate = offline
+                if key != "level_4":
+                    scenario.display_name = f"{base.display_name or base.name} / {label}"
+                    for step in scenario.time_series:
+                        for mode, metric in step.mode_metrics.items():
+                            limit = float(scenario.mode_profiles[mode].get("max_bandwidth", metric.available_bandwidth))
+                            metric.available_bandwidth = min(limit, metric.available_bandwidth * factor)
+                            metric.availability = min(1., metric.availability * factor)
+                        for mode, metric in step.broadcast_metrics.items():
+                            limit = float(scenario.broadcast_profiles[mode].get("max_bandwidth", metric.available_bandwidth))
+                            metric.available_bandwidth = min(limit, metric.available_bandwidth * factor)
+                            metric.coverage = min(1., metric.coverage * factor)
+                self._scenarios[scenario.name] = scenario
 
     def _parse_time_step(self, step: Dict) -> TimeStepRecord:
         mode_metrics = {

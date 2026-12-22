@@ -58,6 +58,7 @@ from server.mahimahi_manager import MahimahiManager
 from server.ns3_replay_manager import Ns3ReplayManager
 from server.replay_manager import ReplaySessionManager
 from server.disaster_import_manager import DisasterImportManager
+from services.resource_control import ResourceController, configure_execution, ACCEPTANCE_SCENARIOS
 from services.evaluation import build_env, build_scene_preview, evaluate_policy, export_episode_scene, load_policy
 
 app = FastAPI(title="RescueNet-RL API", version="0.1.0")
@@ -331,6 +332,8 @@ def _default_scenario_base_stations(scenario_name: str) -> List[Dict[str, Any]]:
     if not record.has_residual_network:
         return []
     locations = list(record.candidate_locations or [])
+    if not locations:
+        locations = [tuple(cluster["center"]) for cluster in record.user_clusters if cluster.get("center")]
     profiles = list(record.base_station_profiles.values())
     if not locations or not profiles:
         return []
@@ -1065,6 +1068,10 @@ def _scenario_display_label(value: object) -> str:
         return "台风灾后残余网络"
     if "earthquake" in lower or "地震" in text:
         return "地震灾后断链恢复"
+    if "debris_flow" in lower or "泥石流" in text:
+        return "泥石流山区通信保障"
+    if "rainstorm" in lower or "暴雨" in text:
+        return "暴雨城市内涝通信恢复"
     if (
         "rainstorm" in lower
         or "flood" in lower
@@ -1099,6 +1106,7 @@ def _scene_export_record(metadata_path: Path) -> Optional[Dict[str, object]]:
         "scenario_name": meta.get("scenario_name"),
         "scenario_label": meta.get("scenario_label") or _scenario_display_label(meta.get("scenario_name")),
         "episode": meta.get("episode"),
+        "execution_evidence": meta.get("execution_evidence"),
         "export_dir": str(export_dir),
         "metadata_path": str(metadata_path),
         "disaster_scene_path": meta.get("disaster_scene_path"),
@@ -1185,6 +1193,22 @@ def health_check() -> Dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/acceptance/status")
+def acceptance_status():
+    artifacts = list_training_artifacts()["artifacts"]
+    verified = [a for a in artifacts if a.get("parameter_count") is not None and not a.get("is_demo") and a.get("logic_type") == "reinforcement_learning" and a.get("scenario_name") in ACCEPTANCE_SCENARIOS]
+    sessions = replay_session_manager.list_sessions(limit=1000).get("sessions", [])
+    tests = [s for s in sessions if s.get("source") == "test" and s.get("scenario_name") in ACCEPTANCE_SCENARIOS and s.get("execution_evidence")]
+    return {
+        "scenario_count": len(ACCEPTANCE_SCENARIOS),
+        "scenarios": [{"name": name, "display_name": dataset.get(name).display_name, "num_users": dataset.get(name).num_users, "communication_modes": dataset.get(name).communication_modes, "broadcast_modes": dataset.get(name).broadcast_modes, "has_residual_network": dataset.get(name).has_residual_network} for name in ACCEPTANCE_SCENARIOS],
+        "trained_scenario_count": len({a["scenario_name"] for a in verified}),
+        "tested_scenario_count": len({s["scenario_name"] for s in tests}),
+        "training_records": verified,
+        "test_records": [{"replay_id": s["replay_id"], "scenario_name": s["scenario_name"], "logic_type": s.get("logic_type"), "summary": s.get("summary"), "execution_evidence": s.get("execution_evidence"), "created_at": s.get("created_at"), "artifacts": s.get("artifacts")} for s in tests],
+    }
+
+
 @app.get("/api/train/latest-artifact")
 def latest_training_artifact() -> Dict[str, object]:
     artifact_dir = Path(default_config["logging"]["artifact_dir"])
@@ -1196,6 +1220,7 @@ def latest_training_artifact() -> Dict[str, object]:
     with meta_path.open("r", encoding="utf-8") as handle:
         meta = json.load(handle)
 
+    metrics_path = _artifact_run_dir_from_policy_path(meta, artifact_dir) / "training_metrics.json"
     metrics = {}
     if metrics_path.exists():
         with metrics_path.open("r", encoding="utf-8") as handle:
@@ -1213,6 +1238,11 @@ def latest_training_artifact() -> Dict[str, object]:
         "algorithm": meta.get("algorithm") or experiment_cfg.get("algorithm") or "ppo",
         "env_type": meta.get("env_type") or experiment_cfg.get("env_type") or "multimodal",
         "checkpoint_path": meta.get("policy_path"),
+        "parameter_count": meta.get("parameter_count"),
+        "logic_type": meta.get("logic_type", "reinforcement_learning"),
+        "replay_session_id": meta.get("replay_session_id"),
+        "request": meta.get("request", {}),
+        "events_path": str(run_dir / "events.jsonl"),
         "scenario_name": scenario_name,
         "disaster_type": _scenario_disaster_type(scenario_name),
         "reward_mode": multimodal_cfg.get("reward_mode"),
@@ -1268,6 +1298,11 @@ def list_training_artifacts() -> Dict[str, List[Dict[str, object]]]:
                     "algorithm": meta.get("algorithm") or experiment_cfg.get("algorithm") or "ppo",
                     "env_type": meta.get("env_type") or experiment_cfg.get("env_type") or "multimodal",
                     "checkpoint_path": policy_path,
+                    "parameter_count": meta.get("parameter_count"),
+                    "checkpoint_exists": Path(policy_path).is_file(),
+                    "is_demo": bool(meta.get("is_demo", False)),
+                    "logic_type": meta.get("logic_type", "reinforcement_learning"),
+                    "replay_session_id": meta.get("replay_session_id"),
                     "scenario_name": scenario_name,
                     "disaster_type": _scenario_disaster_type(scenario_name),
                     "reward_mode": multimodal_cfg.get("reward_mode"),
@@ -1459,6 +1494,10 @@ def training_artifact_detail(run_dir: str) -> Dict[str, object]:
         "algorithm": algorithm_key,
         "env_type": meta.get("env_type") or experiment_cfg.get("env_type") or "multimodal",
         "checkpoint_path": meta.get("policy_path"),
+        "parameter_count": meta.get("parameter_count"),
+        "logic_type": meta.get("logic_type", "reinforcement_learning"),
+        "replay_session_id": meta.get("replay_session_id"),
+        "request": meta.get("request", {}),
         "scenario_name": scenario_name,
         "disaster_type": _scenario_disaster_type(scenario_name),
         "reward_mode": multimodal_cfg.get("reward_mode"),
@@ -1469,8 +1508,10 @@ def training_artifact_detail(run_dir: str) -> Dict[str, object]:
         "status": "completed",
         "operator": "系统",
         "run_dir": str(requested_dir),
+        "events_available": (requested_dir / "events.jsonl").is_file(),
+        "checkpoint_exists": Path(str(meta.get("policy_path") or "")).is_file(),
         "episode_count": len(episode_rewards) if isinstance(episode_rewards, list) else 0,
-        "total_timesteps": episode_timesteps[-1] if isinstance(episode_timesteps, list) and episode_timesteps else train_cfg.get("total_timesteps"),
+        "total_timesteps": meta.get("global_step") or train_cfg.get("total_timesteps") or (episode_timesteps[-1] if episode_timesteps else None),
         "last_reward": episode_rewards[-1] if isinstance(episode_rewards, list) and episode_rewards else None,
         "best_reward": max(episode_rewards) if isinstance(episode_rewards, list) and episode_rewards else None,
         "last_coverage": episode_coverages[-1] if isinstance(episode_coverages, list) and episode_coverages else None,
@@ -1490,6 +1531,21 @@ def training_artifact_detail(run_dir: str) -> Dict[str, object]:
             "evaluation": config.get("evaluation", {}) if isinstance(config, dict) else {},
         },
     }
+
+
+@app.get("/api/train/artifacts/download")
+def download_training_artifact(run_dir: str, type: str = "metadata"):
+    detail = training_artifact_detail(run_dir)
+    directory = Path(str(detail["run_dir"])).resolve()
+    files = {"metadata": directory / "policy_meta.json", "metrics": directory / "training_metrics.json", "events": directory / "events.jsonl", "curve": directory / "training_coverage_curve.png", "checkpoint": Path(str(detail.get("checkpoint_path") or ""))}
+    if type not in files:
+        raise HTTPException(status_code=400, detail="不支持的训练产物类型")
+    target = files[type].resolve()
+    if not _is_relative_to(target, directory):
+        raise HTTPException(status_code=400, detail="训练产物不属于当前运行目录")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="当前训练记录没有该产物")
+    return FileResponse(target, filename=f"{directory.name}_{target.name}", media_type="application/octet-stream")
 
 
 def _build_scenarios_payload() -> Dict[str, List[Dict[str, object]]]:
@@ -1548,8 +1604,8 @@ def _build_scenarios_payload() -> Dict[str, List[Dict[str, object]]]:
                 "severity_level": record.severity_level,
                 "severity_label": record.severity_label,
                 "severity_description": severity_meta.get("description"),
-                "damage_rate": severity_meta.get("damage_rate"),
-                "offline_rate": severity_meta.get("offline_rate"),
+                "damage_rate": record.damage_rate if record.damage_rate is not None else severity_meta.get("damage_rate"),
+                "offline_rate": record.offline_rate if record.offline_rate is not None else severity_meta.get("offline_rate"),
                 "severity_meta": severity_meta,
                 "disaster_type": record.disaster_type,
                 "grid_size": record.grid_size,
@@ -1564,6 +1620,10 @@ def _build_scenarios_payload() -> Dict[str, List[Dict[str, object]]]:
                 "base_station_deployments": base_station_deployments,
                 "residual_base_stations": base_station_deployments,
                 "communication_modes": communication_modes,
+                "communication_mode_count": len(record.communication_modes),
+                "broadcast_modes": record.broadcast_modes,
+                "broadcast_mode_count": len(record.broadcast_modes),
+                "acceptance_scenario": name in ACCEPTANCE_SCENARIOS,
                 "user_clusters": record.user_clusters,
                 "candidate_site_preview": candidate_site_preview,
             }
@@ -1841,10 +1901,13 @@ def update_scenario_device_block(
 
 @app.post("/api/train", response_model=TrainResponse)
 def start_training(request: TrainRequest) -> TrainResponse:
+    if request.scenario_name not in dataset.list_scenarios():
+        raise HTTPException(status_code=404, detail="场景不存在")
     run = training_manager.start_run(
         scenario_name=request.scenario_name,
         env_type=request.env_type,
         algorithm=request.algorithm,
+        execution_options=request.model_dump(),
         total_timesteps=request.total_timesteps,
         stochastic_eval=request.stochastic_eval,
         reward_mode=request.reward_mode,
@@ -1863,6 +1926,16 @@ def start_training(request: TrainRequest) -> TrainResponse:
         ),
     )
     return TrainResponse(run_id=run.run_id)
+
+
+@app.post("/api/train/{run_id}/cancel")
+def cancel_training(run_id: str):
+    run = training_manager.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Training run not found.")
+    if run.status not in {"completed", "failed", "cancelled"}:
+        run.cancel_requested = True
+    return {"run_id": run_id, "status": run.status, "cancel_requested": run.cancel_requested}
 
 
 @app.get("/api/train/{run_id}", response_model=TrainingStatus)
@@ -1891,15 +1964,17 @@ async def stream_training_events(run_id: str):
         raise HTTPException(status_code=404, detail="Training run not found.")
 
     async def event_generator() -> AsyncGenerator[str, None]:
+        cursor = 0
         while True:
-            if run.status in {"completed", "failed"} and run.events.empty():
+            with training_manager._lock:
+                batch = list(run.event_history[cursor:])
+            for event in batch:
+                cursor += 1
+                yield f"id: {event['event_id']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+            if run.status in {"completed", "failed", "cancelled"} and cursor >= len(run.event_history):
                 break
-            try:
-                event = await asyncio.to_thread(run.events.get, True, 0.5)
-            except queue.Empty:
-                continue
-            payload = json.dumps(event)
-            yield f"data: {payload}\n\n"
+            if not batch:
+                await asyncio.sleep(0.25)
         yield f"data: {json.dumps({'type': 'end', 'status': run.status})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
@@ -1925,12 +2000,13 @@ def simulate_strategy(request: SimulationRequest) -> SimulationResponse:
         np.random.seed(request.eval_seed)
 
     checkpoint_path = Path(request.checkpoint_path)
-    if not checkpoint_path.exists():
+    if request.logic_type == "reinforcement_learning" and not checkpoint_path.is_file():
         raise HTTPException(status_code=404, detail=f"Checkpoint not found: {checkpoint_path}")
 
     env = build_env(config, env_type)
     try:
-        policy = load_policy(checkpoint_path, env, config, env_type, algorithm=request.algorithm)
+        configure_execution(env, request.model_dump())
+        policy = load_policy(checkpoint_path, env, config, env_type, algorithm=request.algorithm) if request.logic_type == "reinforcement_learning" else ResourceController(request.logic_type)
 
         custom_state = [device.model_dump() for device in request.custom_devices]
         custom_base_stations = (
@@ -1953,6 +2029,8 @@ def simulate_strategy(request: SimulationRequest) -> SimulationResponse:
             custom_base_stations=custom_base_stations,
             dqn_use_lookahead=bool(config.get("evaluation", {}).get("dqn_use_lookahead", True)),
         )
+        for report in reports:
+            report["request_context"] = request.model_dump()
         scene_export = None
         if reports:
             export_dir = Path(config["logging"]["artifact_dir"]) / "scene_exports"
@@ -2046,7 +2124,7 @@ def stream_simulation(request: SimulationRequest):
                 np.random.seed(request.eval_seed)
 
             checkpoint_path = Path(request.checkpoint_path)
-            if not checkpoint_path.exists():
+            if request.logic_type == "reinforcement_learning" and not checkpoint_path.is_file():
                 raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
 
             env = build_env(config, env_type)
@@ -2070,7 +2148,9 @@ def stream_simulation(request: SimulationRequest):
                     "message": f"加载模型 {checkpoint_path}，算法={request.algorithm}，协议={config.get('evaluation', {}).get('protocol', 'standard')}，episodes={request.episodes}，stochastic={request.stochastic_eval}，seed={request.eval_seed if request.eval_seed is not None else 'auto'}。"
                 },
             )
-            policy = load_policy(checkpoint_path, env, config, env_type, algorithm=request.algorithm)
+            configure_execution(env, request.model_dump())
+            policy = load_policy(checkpoint_path, env, config, env_type, algorithm=request.algorithm) if request.logic_type == "reinforcement_learning" else ResourceController(request.logic_type)
+            push_event("log", {"message": f"资源配置逻辑 logic_type={request.logic_type}；传输={request.transport_mode}；播发={request.delivery_mode}；通信={request.communication_mode or '协同'}。"})
             push_event("status", {"state": "running"})
             push_event("log", {"message": "测试开始，终端将持续输出策略执行过程。"})
 
@@ -2098,6 +2178,8 @@ def stream_simulation(request: SimulationRequest):
                 progress_callback=push_progress,
             )
 
+            for report in reports:
+                report["request_context"] = request.model_dump()
             scene_export = None
             if reports:
                 export_dir = Path(config["logging"]["artifact_dir"]) / "scene_exports"
@@ -2128,6 +2210,7 @@ def stream_simulation(request: SimulationRequest):
                         "event_type": "device_state_sync",
                     },
                 )
+            response = _attach_replay_session(request, response)
             push_event("result", _compact_stream_response(response).model_dump())
             push_event("status", {"state": "completed"})
             final_state = "completed"

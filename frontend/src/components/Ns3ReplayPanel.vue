@@ -37,6 +37,7 @@
         <button type="button" class="btn btn-outline" :disabled="loadingSessions" @click="refreshReplaySessions">
           {{ loadingSessions ? "同步中" : "刷新" }}
         </button>
+        <button type="button" class="btn btn-outline" :disabled="!activeSession" @click="evidenceOpen = true">执行核验</button>
         <button type="button" class="btn btn-outline" :disabled="!activeSession" @click="resetPlayback">复位</button>
         <button type="button" class="btn btn-primary" :disabled="!activeSession" @click="togglePlayback">
           {{ playing ? "暂停" : "启动" }}
@@ -209,6 +210,15 @@
       </div>
     </div>
 
+    <div v-if="evidenceOpen" class="replay-evidence-overlay" @click.self="evidenceOpen = false" @keydown.esc="evidenceOpen = false">
+      <section class="replay-evidence-dialog" role="dialog" aria-modal="true" aria-label="本次回放执行核验">
+        <header><h2>回放执行核验 · 第 {{ frameIndex + 1 }} 帧</h2><button type="button" @click="evidenceOpen = false">关闭</button></header>
+        <p>{{ activeSessionId }} · {{ activeSession?.scenarioName }}</p>
+        <ExecutionEvidence :evidence="currentFrame?.execution_evidence || activeSession?.execution_evidence" />
+        <p v-if="!currentFrame?.execution_evidence && !activeSession?.execution_evidence">这条历史回放未记录独立模式与带宽核验字段，请重新执行测试生成完整证据。</p>
+        <div class="replay-evidence-actions"><button type="button" @click="downloadArtifact('report')">导出完整测试结果</button><button type="button" @click="downloadArtifact('frames')">导出全部回放帧</button><button type="button" @click="downloadArtifact('request')">导出执行配置</button></div>
+      </section>
+    </div>
     <div v-if="replayError && !loadingSessions" class="replay-error">
       {{ replayError }}
     </div>
@@ -216,7 +226,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { rescueApiBase } from "../utils/runtimeEndpoints";
 import { getActiveReplaySessionId, setActiveReplaySessionId } from "../utils/replaySessions";
 import {
@@ -231,6 +241,8 @@ import {
   userNodeCountLogKey,
 } from "../utils/scenarioNodeMetrics";
 
+import ExecutionEvidence from "./ExecutionEvidence.vue";
+const evidenceOpen = ref(false);
 const API_BASE = rescueApiBase;
 const FRAME_SAMPLE_RATIO = 2;
 const PLAYING_FRAME_SAMPLE_RATIO = FRAME_SAMPLE_RATIO;
@@ -2742,11 +2754,11 @@ function findNearestNode(event) {
 function downloadArtifact(type) {
   if (!activeSessionId.value || typeof window === "undefined") return;
   appendReplayTerminalLine(`前端操作：下载场景回放${type}文件 replay_id=${activeSessionId.value}。`, { level: "ACTION" });
-  window.open(
-    `${API_BASE}/replay/sessions/${encodeURIComponent(activeSessionId.value)}/download?type=${encodeURIComponent(type)}`,
-    "_blank"
-  );
-  appendReplayTerminalLine("后端响应：已打开场景回放文件下载地址。", { level: "BACKEND", source: "BACKEND" });
+  const link = document.createElement("a");
+  link.href = `${API_BASE}/replay/sessions/${encodeURIComponent(activeSessionId.value)}/download?type=${encodeURIComponent(type)}`;
+  link.download = `${activeSessionId.value}_${type}`;
+  link.click();
+  appendReplayTerminalLine("已请求下载本次回放产物。", { level: "ACTION" });
 }
 
 async function scrollTerminalToBottom() {
@@ -2814,6 +2826,16 @@ onMounted(() => {
   void scrollTerminalToBottom();
 });
 
+onActivated(() => {
+  if (!animationId) animationId = window.requestAnimationFrame(animationLoop);
+  const requested = hashQueryReplayId() || getActiveReplaySessionId();
+  if (requested && requested !== activeSessionId.value) void refreshReplaySessions();
+});
+onDeactivated(() => {
+  stopPlayback({ refreshDetail: false });
+  if (animationId) window.cancelAnimationFrame(animationId);
+  animationId = null;
+});
 onBeforeUnmount(() => {
   stopPlayback({ refreshDetail: false });
   if (animationId) window.cancelAnimationFrame(animationId);
@@ -2824,6 +2846,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.replay-evidence-overlay{position:absolute;inset:0;z-index:5000;background:#04172d99;display:grid;place-items:center}.replay-evidence-dialog{width:900px;max-height:88%;overflow:auto;padding:24px;background:#f5f9ff;border:1px solid #bdd2ec;border-radius:12px;color:#17315d}.replay-evidence-dialog header{display:flex;justify-content:space-between;align-items:center}.replay-evidence-dialog button{min-height:40px;padding:8px 14px;border:1px solid #bdd2ec;border-radius:6px;background:white;color:#23496e;cursor:pointer}.replay-evidence-actions{display:flex;gap:14px;margin-top:16px}
+
 .scenario-replay {
   position: relative;
   width: 100%;

@@ -54,12 +54,8 @@
                   <span>{{ currentRoute === "train" ? "正在加载真实训练界面" : "正在加载真实联调界面" }}</span>
                 </div>
               </template>
-              <div v-else class="proto-live-content">
-                <PrototypeTrainingPage v-if="currentRoute === 'train'" />
-                <StrategyTesterPage v-else-if="currentRoute === 'tester'" />
-                <Ns3ReplayPanel v-else-if="currentRoute === 'replay'" />
-                <LinkSimulationPage v-else-if="currentRoute === 'link'" />
-                <DeviceCatalogPage v-else-if="currentRoute === 'device'" />
+              <div v-show="currentView.useLiveContent" class="proto-live-content">
+                <KeepAlive><component :is="liveComponents[currentRoute]" /></KeepAlive>
               </div>
             </div>
           </template>
@@ -125,6 +121,7 @@ import ReplayWorkbench from "./components/ReplayWorkbench.vue";
 import ScenarioTrainingPanel from "./components/ScenarioTrainingPanel.vue";
 import StrategyTesterPage from "./components/StrategyTesterPage.vue";
 
+const liveComponents = { train: PrototypeTrainingPage, tester: StrategyTesterPage, replay: Ns3ReplayPanel, link: LinkSimulationPage, device: DeviceCatalogPage };
 const menuFrameRef = ref(null);
 const contentFrameRef = ref(null);
 

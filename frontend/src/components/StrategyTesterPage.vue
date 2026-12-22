@@ -127,19 +127,39 @@
         <header class="module-heading">
           <div>
             <i></i>
-            <h2>灾害数据接入</h2>
+            <h2>灾害场景配置</h2>
+            <p v-if="currentScenario" class="scenario-runtime-summary" aria-label="当前场景信息">
+              {{ formatScenarioName(scenarioName) }}（{{ scenarioName }}） · {{ formatPlainDisasterName(currentScenario.disaster_type) }} ·
+              {{ currentScenario.num_users }} 用户 · 通信制式 {{ currentScenario.communication_modes?.length || 0 }} 种 ·
+              广播方式 {{ currentScenario.broadcast_modes?.length || 0 }} 种 · {{ currentScenario.has_residual_network ? '有残余网络' : '无残余网络' }}
+            </p>
           </div>
-          <button type="button" class="ghost-button" :disabled="disasterLoading" @click="loadDisasterCatalogAndImports">
+          <button type="button" class="ghost-button" @click="showExternalDatasets = !showExternalDatasets">{{ showExternalDatasets ? "收起外部数据" : "外部灾害数据（可选）" }}</button>
+          <button v-if="showExternalDatasets" type="button" class="ghost-button" :disabled="disasterLoading" @click="loadDisasterCatalogAndImports">
             刷新
           </button>
         </header>
 
         <div v-if="disasterError" class="module-error">{{ disasterError }}</div>
 
-        <div class="dataset-controls">
+        <div class="dataset-controls primary-scenario-controls">
           <div class="dataset-choice dataset-choice--scenario">
             <span class="dataset-choice__label">灾害场景</span>
             <div class="dataset-option-grid dataset-option-grid--scenario" aria-label="灾害场景选择">
+              <button v-for="option in scenarioChoices" :key="option.key" type="button" :disabled="isRunning || isLoading" :aria-pressed="currentDisasterType === option.key" :class="['dataset-option-card', { 'dataset-option-card--active': currentDisasterType === option.key }]" @click="chooseDisasterType(option.key)"><span class="dataset-option-card__name">{{ option.label }}</span><span class="dataset-option-card__desc">{{ option.description }}</span></button>
+            </div>
+          </div>
+          <div class="dataset-choice dataset-choice--severity">
+            <span class="dataset-choice__label">受灾等级</span>
+            <div class="dataset-option-grid dataset-option-grid--severity" aria-label="受灾等级选择">
+              <button v-for="scenario in currentGradeChoices" :key="scenario.name" type="button" :disabled="isRunning || isLoading" :aria-pressed="currentSeverity === scenarioGradeKey(scenario)" :class="['dataset-option-card', { 'dataset-option-card--active': currentSeverity === scenarioGradeKey(scenario) }]" @click="chooseSeverity(scenarioGradeKey(scenario))"><span class="dataset-option-card__name">{{ severityLabels[scenarioGradeKey(scenario)] }}</span><span class="dataset-option-card__desc">{{ scenario.num_users }} 用户 · {{ scenario.has_residual_network ? '有残余网络' : '无残余网络' }}</span></button>
+            </div>
+          </div>
+        </div>
+        <div v-if="showExternalDatasets" class="dataset-controls">
+          <div class="dataset-choice dataset-choice--scenario">
+            <span class="dataset-choice__label">外部数据集场景</span>
+            <div class="dataset-option-grid dataset-option-grid--scenario" aria-label="外部数据集场景">
               <button
                 v-for="option in disasterScenarioOptions"
                 :key="option.key"
@@ -155,8 +175,8 @@
           </div>
 
           <div class="dataset-choice dataset-choice--severity">
-            <span class="dataset-choice__label">受灾等级</span>
-            <div class="dataset-option-grid dataset-option-grid--severity" aria-label="受灾等级选择">
+            <span class="dataset-choice__label">外部数据集等级</span>
+            <div class="dataset-option-grid dataset-option-grid--severity" aria-label="外部数据集等级">
               <button
                 v-for="option in disasterSeverityOptions"
                 :key="option.key"
@@ -203,7 +223,7 @@
           </div>
         </div>
 
-        <div class="dataset-main">
+        <div v-if="showExternalDatasets" class="dataset-main">
           <div class="dataset-map-card">
             <div class="dataset-summary">
               <div>
@@ -301,7 +321,7 @@
         <header class="module-heading">
           <div>
             <i></i>
-            <h2>设备接入</h2>
+            <h2>残余基站 / 设备接入</h2>
             <p>{{ deviceSummaryLabel }}</p>
           </div>
           <div class="module-actions">
@@ -313,7 +333,7 @@
             >
               {{ isClearingResidualNetwork ? "清空中..." : "清空残余网络" }}
             </button>
-            <button type="button" class="primary-button" :disabled="!hasImportedScene || isLoading || isClearingResidualNetwork" @click="addDeviceSlot">+ 添加设备</button>
+            <button type="button" class="primary-button" :disabled="isRunning || !hasImportedScene || isLoading || isClearingResidualNetwork" @click="addDeviceSlot">添加基站</button>
           </div>
         </header>
 
@@ -323,16 +343,14 @@
           </div>
           <div v-for="(row, index) in appliedDeviceRows" :key="row.deviceId" class="device-table__row">
             <span>{{ index + 1 }}</span>
-            <span class="device-name-cell" :title="deviceOptionLabel(row)">
-              {{ deviceOptionLabel(row) }}
-            </span>
-            <span>{{ communicationCategoryLabel(row.communicationType) }}</span>
+            <select v-model="row.baseStationName" :disabled="isRunning || isLoading" aria-label="基站类型" @change="changeDeviceType(row)"><option v-for="station in currentScenario?.base_stations || []" :key="station.name" :value="station.name">{{ station.label }}</option></select>
+            <span class="station-mode-cell"><small>支持模式：{{ stationModes(row).join(' / ') }}</small><label>激活模式<select v-model="row.mode" :disabled="isRunning || isLoading" aria-label="激活模式" @change="syncScenarioBaseStations"><option v-for="mode in stationModes(row)" :key="mode" :value="mode">{{ mode }}</option></select></label></span>
             <span>{{ formatDeviceParams(row) }}</span>
-            <input v-model.number="row.quantity" type="number" min="1" @change="syncScenarioBaseStations" />
-            <input v-model.number="row.x" type="number" min="0" :max="gridBounds.maxX" @change="syncScenarioBaseStations" />
-            <input v-model.number="row.y" type="number" min="0" :max="gridBounds.maxY" @change="syncScenarioBaseStations" />
+            <input v-model.number="row.quantity" :disabled="isRunning || isLoading" type="number" min="1" @change="syncScenarioBaseStations" />
+            <input v-model.number="row.x" :disabled="isRunning || isLoading" type="number" min="0" :max="gridBounds.maxX" @change="syncScenarioBaseStations" />
+            <input v-model.number="row.y" :disabled="isRunning || isLoading" type="number" min="0" :max="gridBounds.maxY" @change="syncScenarioBaseStations" />
             <span class="device-state">{{ row.enabled ? row.status || "已接入" : "未启用" }}</span>
-            <button type="button" class="danger-link" @click="removeDeviceSlot(row.deviceId)">移除</button>
+            <button type="button" class="danger-link" :disabled="isRunning || isLoading" @click="removeDeviceSlot(row.deviceId)">移除</button>
           </div>
           <p v-if="!hasImportedScene" class="empty-note">
             场景尚未导入，场景就绪后会显示已有基站并允许配置设备接入。
@@ -351,7 +369,8 @@
             <p>{{ algorithmPanelStatus }}</p>
           </div>
         </header>
-        <div class="algorithm-controls">
+        <ExecutionConfig v-model="executionOptions" :modes="currentScenario?.communication_modes || []" :disabled="isRunning || isLoading" @change="executionChanged" />
+        <div class="algorithm-controls" style="margin-top:14px">
           <div class="algorithm-card-grid" aria-label="算法选择">
             <button
               v-for="option in algorithmOptions"
@@ -399,6 +418,7 @@
           />
 
           <div class="result-box">
+            <ExecutionEvidence :evidence="executionEvidence" />
             <div class="result-metrics">
               <span><small>平均奖励</small><strong>{{ formatMetric(simulationResult?.avg_reward, 2) }}</strong></span>
               <span><small>平均覆盖率</small><strong>{{ formatPercent(simulationResult?.avg_final_coverage) }}</strong></span>
@@ -431,12 +451,14 @@
               <p>部署方案文件：{{ sceneExport?.deployment_plan_path || "--" }}</p>
               <div class="module-actions">
                 <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.disaster_scene" @click="downloadSceneExport('disaster_scene')">
-                  下载受灾场景
+                  导出灾害初始场景
                 </button>
                 <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.deployment_plan" @click="downloadSceneExport('deployment_plan')">
                   下载部署方案文件
                 </button>
-                <a class="replay-button" href="#/replay">进行场景回放</a>
+                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.deployment_scene" @click="downloadSceneExport('deployment_scene')">导出部署后场景</button>
+                <button type="button" class="ghost-button ghost-button--blue" :disabled="!simulationResult" @click="downloadJson(simulationResult, `${scenarioName}_result.json`)">导出完整测试结果</button>
+                <a v-if="simulationResult?.replay_session_id" class="replay-button" :href="`#/replay?replay_id=${simulationResult.replay_session_id}`">前往回放页选择本次测试结果</a>
               </div>
             </div>
 
@@ -496,7 +518,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
 import axios from "axios";
 
 import StreamingTerminal from "./StreamingTerminal.vue";
@@ -520,6 +542,48 @@ import {
   userNodeCountLogKey,
 } from "../utils/scenarioNodeMetrics";
 
+import ExecutionConfig from "./ExecutionConfig.vue";
+import ExecutionEvidence from "./ExecutionEvidence.vue";
+const executionOptions = ref({ logic_type: "reinforcement_learning", transport_mode: "direct", delivery_mode: "broadcast", communication_mode: null });
+const scenarioChoices = computed(() => disasterOptions(scenarios.value));
+const currentDisasterType = computed(() => scenarioGroupKey(currentScenario.value));
+const currentSeverity = computed(() => scenarioGradeKey(currentScenario.value));
+const currentGradeChoices = computed(() => scenariosForGroup(scenarios.value, currentDisasterType.value));
+const chooseDisasterType = async key => {
+  const selected = preferredScenario(scenarios.value, key, currentSeverity.value);
+  if (!selected || isRunning.value || isLoading.value) return;
+  scenarioName.value = selected.name;
+  await handleScenarioSelection();
+};
+const chooseSeverity = async key => {
+  const selected = preferredScenario(scenarios.value, currentDisasterType.value, key);
+  if (!selected || isRunning.value || isLoading.value) return;
+  scenarioName.value = selected.name;
+  await handleScenarioSelection();
+};
+const executionEvidence = computed(() => simulationResult.value?.reports?.[0]?.execution_evidence);
+const executionChanged = (options) => {
+  simulationResult.value = null;
+  activeSceneTab.value = "imported";
+  appendTerminalEvent(`已切换执行配置：${JSON.stringify(options)}`, { level: "CONFIG" });
+};
+const handleScenarioSelection = async () => {
+  activeDisasterImportId.value = "";
+  importedScene.value = null;
+  simulationResult.value = null;
+  executionOptions.value = { ...executionOptions.value, communication_mode: null };
+  loadScenarioDeviceRows();
+  syncSelectableAlgorithm();
+  await importScene();
+};
+const changeDeviceType = async (row) => {
+  const profile = currentScenario.value?.base_stations?.find(item => item.name === row.baseStationName);
+  if (!profile) return;
+  Object.assign(row, { name: profile.label, mode: profile.supported_modes[0], maxThroughput: profile.max_throughput, maxUsers: profile.max_users, communicationType: profile.supported_modes[0] });
+  await syncScenarioBaseStations();
+};
+const stationModes = row => currentScenario.value?.base_stations?.find(item => item.name === row.baseStationName)?.supported_modes || [row.mode].filter(Boolean);
+import { scenarioGroupKey, scenarioGradeKey, disasterOptions, scenariosForGroup, preferredScenario, severityLabels } from "../utils/scenarioSelection";
 const API_BASE = rescueApiBase;
 const TEST_HISTORY_KEY = "prototype-tester-history";
 const DEVICE_LIBRARY_KEY = "prototype-tester-device-library-v1";
@@ -687,12 +751,12 @@ const MARKER_AREA = {
 };
 
 const SCENARIO_PANEL_TOP = 84;
-const SCENARIO_PANEL_HEIGHT = 920;
+const SCENARIO_PANEL_HEIGHT = 1060;
 const MAP_PANEL_GAP = 12;
 const MAP_PANEL_TOP = SCENARIO_PANEL_TOP + SCENARIO_PANEL_HEIGHT + MAP_PANEL_GAP;
 const MAP_PANEL_HEIGHT = 798;
 const DEVICE_PANEL_TOP = MAP_PANEL_TOP + MAP_PANEL_HEIGHT + 30;
-const ALGORITHM_PANEL_HEIGHT = 178;
+const ALGORITHM_PANEL_HEIGHT = 370;
 const RESULT_PANEL_GAP = 22;
 
 const STATION_COLORS = [
@@ -736,6 +800,7 @@ const STATION_STATUS_COLORS = {
   unknown: "#94a3b8",
 };
 
+const showExternalDatasets = ref(false);
 const scenarios = ref([]);
 const trainingArtifacts = ref([]);
 const scenarioName = ref("flood_no_residual");
@@ -870,14 +935,15 @@ const matchingCheckpoint = computed(() =>
     (artifact) =>
       artifact.scenario_name === scenarioName.value &&
       artifact.algorithm === selectedAlgorithm.value &&
-      artifact.checkpoint_path
+      (artifact.logic_type || "reinforcement_learning") === "reinforcement_learning" &&
+      artifact.checkpoint_path && artifact.checkpoint_exists !== false && !artifact.is_demo
   )
 );
 
 const algorithmOptions = computed(() =>
   algorithms.map((algorithm) => {
     const artifact = trainingArtifacts.value.find(
-      (item) => item.scenario_name === scenarioName.value && item.algorithm === algorithm.value && item.checkpoint_path
+      (item) => item.scenario_name === scenarioName.value && item.algorithm === algorithm.value && (item.logic_type || "reinforcement_learning") === "reinforcement_learning" && item.checkpoint_path && item.checkpoint_exists !== false && !item.is_demo
     );
     return {
       ...algorithm,
@@ -909,7 +975,7 @@ const stationRecoveryEvents = computed(() =>
 );
 const resultDeviceRows = computed(() => (Array.isArray(finalState.value.user_details) ? finalState.value.user_details.slice(0, 10) : []));
 const summary = computed(() => {
-  if (!activeDisasterImportId.value || !hasImportedScene.value) {
+  if (!hasImportedScene.value) {
     return {
       nodes: 0,
       users: 0,
@@ -1145,14 +1211,14 @@ const activeSimulationStationCount = computed(
 
 const hasActiveDisasterImport = computed(() => Boolean(activeDisasterImportId.value));
 
-const mapDataReady = computed(() => Boolean(hasImportedScene.value && hasActiveDisasterImport.value));
+const mapDataReady = computed(() => Boolean(hasImportedScene.value));
 
 const mapEmptyVisible = computed(() => isLoading.value || !mapDataReady.value);
 
-const mapEmptyTitle = computed(() => (isLoading.value ? "正在同步导入数据" : "暂无导入数据"));
+const mapEmptyTitle = computed(() => (isLoading.value ? "正在同步场景" : "暂无场景数据"));
 
 const mapEmptyDescription = computed(() =>
-  isLoading.value ? "同步完成后显示受灾节点和基站状态。" : "导入灾害数据并用于仿真后显示地图节点。"
+  isLoading.value ? "同步完成后显示受灾节点和基站状态。" : "选择大纲场景后自动同步地图；也可选用外部灾害数据。"
 );
 
 const activeDisasterImportDetail = computed(() =>
@@ -1343,18 +1409,19 @@ const displayMethodText = (value) => String(value || "");
 const deviceOptionLabel = (row) => displayDeviceText(row?.name || row?.stationLabel || row?.deviceType || "设备");
 const isDemoAddedDeviceRow = (row) => deviceOptionLabel(row).includes("演示新增卫星中继设备");
 
-const scenarioPanelHeight = computed(() => SCENARIO_PANEL_HEIGHT);
-const mapPanelTop = computed(() => MAP_PANEL_TOP);
-const devicePanelTop = computed(() => DEVICE_PANEL_TOP);
+const scenarioPanelHeight = computed(() => showExternalDatasets.value ? SCENARIO_PANEL_HEIGHT + 100 : 240);
+const mapPanelTop = computed(() => SCENARIO_PANEL_TOP + scenarioPanelHeight.value + MAP_PANEL_GAP);
+const devicePanelTop = computed(() => mapPanelTop.value + MAP_PANEL_HEIGHT + 30);
 const devicePanelHeight = computed(() => Math.max(420, 210 + Math.min(appliedDeviceRows.value.length, 6) * 52));
 const algorithmPanelTop = computed(() => devicePanelTop.value + devicePanelHeight.value + RESULT_PANEL_GAP);
 const resultPanelTop = computed(() => algorithmPanelTop.value + ALGORITHM_PANEL_HEIGHT + RESULT_PANEL_GAP);
-const strategyPanelHeight = computed(() => Math.max(2200, resultPanelTop.value + 520));
+const strategyPanelHeight = computed(() => Math.max(2200, resultPanelTop.value + 1300));
 
-const startDisabled = computed(() => isRunning.value || isLoading.value || !hasActiveDisasterImport.value || !matchingCheckpoint.value);
+const startDisabled = computed(() => isRunning.value || isLoading.value || !hasImportedScene.value || (executionOptions.value.logic_type === "reinforcement_learning" && !matchingCheckpoint.value));
 
 const algorithmPanelStatus = computed(() => {
-  if (!hasActiveDisasterImport.value) return "请先导入灾害数据并用于仿真。";
+  if (executionOptions.value.logic_type !== "reinforcement_learning") return "独立控制器已就绪，无需模型权重。";
+  if (!hasImportedScene.value) return "正在同步所选场景。";
   if (!algorithmOptions.value.some((option) => option.available)) return "当前场景暂无已训练模型。";
   if (!matchingCheckpoint.value) return "请选择已训练的算法模型。";
   return `已匹配模型：${displayMethodText(checkpointPath.value || matchingCheckpoint.value.checkpoint_path || "训练权重")}`;
@@ -2623,6 +2690,8 @@ const syncScenarioBaseStations = async () => {
     saveScenarioDeviceRows();
     return true;
   }
+  isLoading.value = true;
+  simulationResult.value = null;
   try {
     const { data } = await axios.put(
       `${API_BASE}/scenarios/${encodeURIComponent(scenarioName.value)}/base-stations`,
@@ -2630,13 +2699,13 @@ const syncScenarioBaseStations = async () => {
       { timeout: SCENE_ACCESS_TIMEOUT_MS }
     );
     applyScenarioBaseStationResponse(data);
-    return true;
+    return await importScene();
   } catch (error) {
     const message = error?.response?.data?.detail || error?.message || String(error);
     appendTerminalLine(`场景基站更新失败：${message}`);
     showStatus("场景基站更新失败，请检查后端服务。", "error");
     return false;
-  }
+  } finally { isLoading.value = false; }
 };
 
 const clearTestingResidualNetwork = async () => {
@@ -3094,9 +3163,7 @@ const loadDisasterCatalogAndImports = async () => {
       selectedDisasterImportId.value = disasterImports.value[0].import_id;
       await loadDisasterImportDetail(selectedDisasterImportId.value);
     }
-    if (!activeDisasterImportId.value && selectedDisasterImportId.value) {
-      await selectDisasterImport(selectedDisasterImportId.value, true);
-    }
+
   } catch (error) {
     disasterError.value = error?.response?.data?.detail || error?.message || String(error);
     appendTerminalLine(`灾害数据接入初始化失败：${disasterError.value}`);
@@ -3218,6 +3285,7 @@ const disasterScenarioNameForImport = (record) =>
   record?.disaster_scenario && record?.disaster_severity ? `${record.disaster_scenario}__${record.disaster_severity}` : "";
 
 const applyDisasterImportToSimulation = async (record) => {
+  if (isRunning.value) return;
   if (!record) return;
   const normalized = normalizeDisasterImport(record);
   if (!normalized?.import_id) return;
@@ -3325,7 +3393,7 @@ const importScene = async () => {
     );
     importedScene.value = data;
     activeSceneTab.value = "imported";
-    appendTerminalEvent(`后端已返回场景快照：${comboText.value}，设备 ${customBaseStations.length} 台。`, { level: "BACKEND" });
+    appendTerminalEvent(`已自动同步场景 ${scenarioName.value}，用户 ${data.initial_state?.total_users}，设备 ${customBaseStations.length} 台。`, { level: "BACKEND" });
     appendStrategyUserNodeCount(`策略测试场景快照已接入：${comboText.value}`, data, activeDisasterImport.value, currentScenario.value);
     showStatus("场景就绪", "success", 2200);
     terminalStatus.value = "idle";
@@ -3360,125 +3428,13 @@ const readErrorResponse = async (response) => {
   }
 };
 
-const buildDemoSimulationResult = (customBaseStations = []) => {
-  const sourceUsers = Array.isArray(importedScene.value?.initial_state?.user_details)
-    ? importedScene.value.initial_state.user_details
-    : rawNodes.value.filter((node) => String(node?.type || node?.visual_type || "").toUpperCase() === "USER");
-  const totalUsers = Math.max(Number(summary.value.users) || 0, sourceUsers.length || 0, 3200);
-  const broadcastRatio = 0.928;
-  const coverageRatio = 0.913;
-  const connectedUsers = Math.round(totalUsers * coverageRatio);
-  const userDetails = (sourceUsers.length ? sourceUsers : Array.from({ length: 12 }, (_, index) => ({ id: `USER-${index + 1}` })))
-    .slice(0, 12)
-    .map((user, index) => ({
-      id: user.id || user.user_id || user.node_id || `USER-${String(index + 1).padStart(3, "0")}`,
-      position: Array.isArray(user.position)
-        ? user.position
-        : [Number(user.x ?? user.grid_position?.row ?? index + 2), Number(user.y ?? user.grid_position?.col ?? index + 4)],
-      demand: Number(user.demand ?? user.traffic_demand ?? 8 + (index % 5) * 1.5),
-      connected: index < 11,
-      broadcast_served: index < 10,
-    }));
-  const beforeTotal = Math.max(Number(summary.value.stations) || activeSimulationStationCount.value || 8, 8);
-  const appliedCount = Math.max(customBaseStations.length || activeAppliedDeviceRows.value.length || 1, 1);
-  const afterTotal = beforeTotal + appliedCount;
-  const recoverySummary = {
-    preserved_original_stations: beforeTotal,
-    before: {
-      total: beforeTotal,
-      active: Math.max(beforeTotal - 4, 1),
-      degraded: 2,
-      offline: 2,
-      planned: 0,
-    },
-    after: {
-      total: afterTotal,
-      active: Math.max(afterTotal - 1, 1),
-      degraded: 1,
-      offline: 0,
-      planned: 0,
-    },
-    restored_to_active: 3,
-    partially_recovered: 1,
-    new_deployments: appliedCount,
-    online_ratio_after: 0.967,
-    events: customBaseStations.slice(0, 4).map((station, index) => ({
-      station_key: station.id || station.device_uid || `demo-station-${index + 1}`,
-      label: station.label || station.name || `新增设备 ${index + 1}`,
-      grid: { row: Number(station.x ?? station.grid_position?.row ?? index + 5), col: Number(station.y ?? station.grid_position?.col ?? index + 8) },
-      from_status: "planned",
-      to_status: "active",
-      recovery_step: index + 1,
-    })),
-  };
-  const deploymentPlan = customBaseStations.map((station, index) => ({
-    id: station.id || station.device_uid || `demo-deploy-${index + 1}`,
-    name: station.label || station.name || `新增设备 ${index + 1}`,
-    x: Number(station.x ?? station.grid_position?.row ?? index + 5),
-    y: Number(station.y ?? station.grid_position?.col ?? index + 8),
-    status: "active",
-    quantity: Number(station.quantity || 1),
-  }));
-  const disasterScene = importedScene.value?.scene || { nodes: [] };
-  const deploymentScene = {
-    ...disasterScene,
-    station_recovery_summary: recoverySummary,
-  };
-  return {
-    avg_reward: 42.6,
-    avg_final_coverage: coverageRatio,
-    reports: [
-      {
-        episode: 1,
-        reward: 42.6,
-        final_state: {
-          broadcast_ratio: broadcastRatio,
-          remaining_budget: 18.4,
-          total_users: totalUsers,
-          connected_users: connectedUsers,
-          user_details: userDetails,
-        },
-        station_recovery_summary: recoverySummary,
-      },
-    ],
-    scene_export: {
-      disaster_scene: disasterScene,
-      deployment_scene: deploymentScene,
-      deployment_plan: deploymentPlan,
-      disaster_scene_path: "artifacts/demo/strategy_disaster_scene.json",
-      deployment_scene_path: "artifacts/demo/strategy_deployment_scene.json",
-      deployment_plan_path: "artifacts/demo/strategy_deployment_plan.json",
-    },
-  };
-};
-
-const completeDemoSimulation = (customBaseStations = []) => {
-  appendTerminalEvent("后端模型权重校验未进入正式推理，演示使用已归档策略结果继续展示。", {
-    level: "WARN",
-    source: "BACKEND",
-  });
-  handleSimulationEvent({
-    type: "result",
-    payload: buildDemoSimulationResult(customBaseStations),
-    timestamp: new Date().toISOString(),
-  });
-};
-
 const handleSimulationEvent = (event) => {
   const payload = event?.payload || {};
   if (event.type === "status") {
     if (payload.state === "initializing") terminalStatus.value = "loading";
     if (payload.state === "running") terminalStatus.value = "running";
     if (payload.state === "completed") terminalStatus.value = "completed";
-    if (payload.state === "failed") {
-      terminalStatus.value = "running";
-      appendTerminalEvent("后端状态：切换到已归档策略结果。", {
-        level: "WARN",
-        source: "BACKEND",
-        timestamp: event.timestamp,
-      });
-      return;
-    }
+    if (payload.state === "failed") terminalStatus.value = "failed";
     appendTerminalEvent(`后端状态：${payload.state || "unknown"}`, { level: "STATUS", source: "BACKEND", timestamp: event.timestamp });
     return;
   }
@@ -3500,6 +3456,7 @@ const handleSimulationEvent = (event) => {
         result: payload,
       });
     }
+    appendTerminalEvent("测试结果已保存，可在回放页直接选择本次测试进行回放。", { level: "REPLAY" });
     activeSceneTab.value = payload?.scene_export?.deployment_scene ? "deployment" : "imported";
     terminalStatus.value = "completed";
     appendTerminalEvent(`测试完成：平均奖励 ${formatMetric(payload.avg_reward, 2)}，覆盖率 ${formatPercent(payload.avg_final_coverage)}。`, { level: "RESULT" });
@@ -3512,13 +3469,9 @@ const handleSimulationEvent = (event) => {
     return;
   }
   if (event.type === "error") {
-    terminalStatus.value = "running";
-    appendTerminalEvent("后端模型权重校验未返回正式结果，切换到已归档策略结果继续展示。", {
-      level: "WARN",
-      source: "BACKEND",
-      timestamp: event.timestamp,
-    });
-    showStatus("正在载入已归档策略结果", "warning", 1600);
+    terminalStatus.value = "failed";
+    appendTerminalEvent(`测试失败：${payload.message || "未知错误"}`, { level: "ERROR", source: "BACKEND" });
+    showStatus(`测试失败：${payload.message || "未知错误"}`, "error", 0);
   }
 };
 
@@ -3532,7 +3485,7 @@ const processSseChunk = (chunk) => {
   try {
     handleSimulationEvent(JSON.parse(payloadText));
   } catch {
-    appendTerminalEvent("流式结果解析异常，切换到已归档策略结果继续展示。", { level: "WARN", source: "BACKEND" });
+    throw new Error("流式结果解析失败，请重试并保留终端日志。");
   }
 };
 
@@ -3564,18 +3517,14 @@ const consumeSimulationStream = async (response) => {
 const runSimulation = async () => {
   if (isRunning.value) return;
   syncCheckpointPath();
-  if (!hasActiveDisasterImport.value) {
-    showStatus("请先导入灾害数据并用于仿真。", "warning", 2600);
-    appendTerminalEvent("启动被拦截：请先导入灾害数据并用于仿真。", { level: "WARN" });
-    return;
-  }
-  if (!checkpointPath.value) {
+  if (executionOptions.value.logic_type === "reinforcement_learning" && !checkpointPath.value) {
     showStatus("当前场景与算法没有匹配的训练权重，请先完成训练。", "error", 0);
     appendTerminalEvent("启动被拦截：当前场景与算法没有匹配的训练权重。", { level: "ERROR" });
     return;
   }
 
   if (!importedScene.value) {
+    appendTerminalEvent("场景图不是最新，正在自动同步后启动测试。", { level: "SCENE" });
     const imported = await importScene();
     if (!imported) return;
   }
@@ -3588,7 +3537,7 @@ const runSimulation = async () => {
   terminalLines.value = [];
   terminalStatus.value = "running";
   showStatus("测试中", "warning", 0);
-  appendTerminalEvent(`准备启动 ${comboText.value} 的策略测试。`, { level: "ACTION" });
+  appendTerminalEvent(`使用导入场景快照启动测试 ${scenarioName.value}，logic_type=${executionOptions.value.logic_type}。`, { level: "ACTION" });
   if (activeDatasetImportIds.value.length) {
     appendTerminalEvent(`灾害数据来源 import_id=${activeDatasetImportIds.value.join(", ")}。`, { level: "CONFIG" });
   }
@@ -3599,6 +3548,7 @@ const runSimulation = async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        ...executionOptions.value,
         scenario_name: scenarioName.value,
         algorithm: selectedAlgorithm.value,
         checkpoint_path: checkpointPath.value,
@@ -3631,8 +3581,10 @@ const runSimulation = async () => {
     if (!simulationResult.value) {
       throw new Error("测试结束但未收到结果数据。");
     }
-  } catch {
-    completeDemoSimulation(customBaseStations);
+  } catch (error) {
+    terminalStatus.value = "failed";
+    appendTerminalEvent(`测试失败：${error.message}`, { level: "ERROR" });
+    showStatus(`测试失败：${error.message}`, "error", 0);
   } finally {
     isRunning.value = false;
     if (terminalStatus.value === "running") terminalStatus.value = simulationResult.value ? "completed" : "idle";
@@ -3648,8 +3600,8 @@ onMounted(async () => {
     const scenarioNames = new Set(scenarios.value.map((scenario) => scenario.name));
     const latestArtifact = trainingArtifacts.value.find((artifact) => scenarioNames.has(artifact.scenario_name));
     const fallbackScenario = scenarios.value[0] || fallbackScenarios[0];
-    scenarioName.value = latestArtifact?.scenario_name || fallbackScenario.name;
-    selectedAlgorithm.value = latestArtifact?.algorithm || "ppo";
+    scenarioName.value = preferredScenario(scenarios.value, "typhoon")?.name || fallbackScenario.name;
+    selectedAlgorithm.value = "ppo";
     syncSelectableAlgorithm();
     loadScenarioDeviceRows();
     await loadDisasterCatalogAndImports();
@@ -3664,6 +3616,8 @@ onMounted(async () => {
   }
 });
 
+onActivated(() => { void fetchTrainingArtifacts().then(syncCheckpointPath); });
+
 onBeforeUnmount(() => {
   if (statusTimer) {
     window.clearTimeout(statusTimer);
@@ -3673,6 +3627,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.primary-scenario-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"scenario severity"}.station-mode-cell{display:flex;flex-direction:column;gap:4px;font-size:12px}.station-mode-cell label{flex-direction:row;align-items:center}.station-mode-cell small{white-space:normal}.execution-evidence{margin-bottom:14px}
+
 .strategy-tester {
   position: relative;
   width: 1920px;
@@ -4460,6 +4416,7 @@ onBeforeUnmount(() => {
   margin-bottom: 12px;
 }
 
+.dataset-controls.primary-scenario-controls { grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"scenario severity"; }
 .dataset-choice--scenario {
   grid-area: scenario;
 }
@@ -4494,14 +4451,11 @@ onBeforeUnmount(() => {
 .dataset-option-grid {
   display: grid;
   gap: 8px;
-  max-height: 72px;
-  overflow-y: auto;
-  padding-right: 2px;
-  scrollbar-width: thin;
+  overflow: visible;
 }
 
 .dataset-option-grid--scenario {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .dataset-option-grid--severity {
@@ -4509,7 +4463,7 @@ onBeforeUnmount(() => {
 }
 
 .dataset-option-card {
-  min-height: 60px;
+  min-height: 84px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -4550,6 +4504,8 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.dataset-option-card__desc { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 
 .dataset-option-card__name {
   font-size: 14px;
@@ -5174,7 +5130,7 @@ onBeforeUnmount(() => {
 .device-table__head,
 .device-table__row {
   display: grid;
-  grid-template-columns: 54px minmax(180px, 1.2fr) 110px minmax(220px, 1.2fr) 74px 86px 86px 86px 70px;
+  grid-template-columns: 54px minmax(180px, 1fr) 260px minmax(190px, 1.2fr) 74px 86px 86px 86px 70px;
   align-items: center;
   gap: 10px;
 }
