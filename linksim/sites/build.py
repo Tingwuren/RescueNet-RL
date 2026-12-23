@@ -25,7 +25,9 @@ EARTH = 6378137.0
 RES, OFFICE, HOUSE, INDUSTRIAL, PUBLIC, PODIUM, LANDMARK = range(7)
 SITES = {
     "typhoon": {"place": "珠海市香洲区", "lat": 22.2700, "lon": 113.5720, "tile": "X113Y23", "sheet": "sea"},
-    "flood": {"place": "岳阳市岳阳楼区洞庭湖畔", "lat": 29.3780, "lon": 113.1000, "tile": "X113Y29", "sheet": "lake"},
+    # the real breach of 5 July 2024; the dike was traced from the Sentinel-2 passes of 5, 10 and 30 July
+    "flood": {"place": "岳阳市华容县团洲垸", "lat": 29.4006, "lon": 112.8224, "tile": "X113Y29", "cbmf": "Hunan.gdb", "sheet": "polder", "lake_m": 34.3, "ground_m": 29.2, "breach": [2501, 2020],
+              "dike": [[-433, 4323], [1727, 5163], [1894, 4433], [1961, 3933], [2094, 3266], [2294, 2866], [2394, 2433], [2528, 1933], [2628, 1566], [2714, 1233], [2828, 833], [2914, 400], [2828, 33], [2728, -367], [2661, -767], [2561, -1233], [2508, -1567], [2400, -2100]]},
     "earthquake": {"place": "雅安市宝兴县城", "lat": 30.3680, "lon": 102.8150, "tile": "X103Y31", "cbmf": "Sichuan.gdb"},
     "rainstorm": {"place": "郑州市二七广场一带", "lat": 34.7520, "lon": 113.6650, "tile": "X113Y35"},
     "debris_flow": {"place": "雅安市芦山县城", "lat": 30.1450, "lon": 102.9290, "tile": "X103Y31", "cbmf": "Sichuan.gdb"},
@@ -244,11 +246,26 @@ def build(name, cache: Path):
             style = style_of(tags, shape.area, h)
         rows.append([inner[0], inner[1], sides[1], sides[0], min(max(h, 3.2), 180), style, shape.area])
         rings.append(ring)
+    if not site.get("cbmf"):
+        extra = _missing(sample, frame, rings, [r for r in ways.values() if r[1].get("highway") in WIDTH], nodes, [g for g, t in shapes if any(t.get(key) in values and kind in ("park", "pitch", "water", "sand") for key, values, kind in AREAS)])
+        rings += [e[0] for e in extra]
+        rows += [e[1] for e in extra]
     rows = np.array(rows)
 
     # -- water ---------------------------------------------------------------------
     level, sheet = None, site.get("sheet")
     wet = np.zeros_like(height, bool)
+    if sheet == "polder":  # low farmland behind a dike; the lake outside stands several metres above it
+        sheet, dike = None, LineString(site["dike"])
+        gap = np.array([[dike.distance(Point(px, py)) for px in axis] for py in axis])
+        lake = Polygon([*site["dike"], (6000, -2100), (6000, 6000), (-433, 6000)])
+        wet = np.array([[lake.contains(Point(px, py)) for px in axis] for py in axis])
+        relief = _smooth(_smooth(_smooth(height)))
+        relief = np.clip((relief - np.median(relief[~wet])) * 0.35, -0.8, 0.8)  # crops and trees make the public elevation noisy here
+        level = site["lake_m"]
+        height = np.where(wet, level - 5.0, site["ground_m"] + relief)
+        height = np.maximum(height, level + 1.8 - np.maximum(gap - 12, 0) / 3)
+        wet &= gap > 18
     lines = [LineString([nodes[r] for r in refs if r in nodes]) for refs, t in ways.values() if t.get("natural") == "coastline" and sum(r in nodes for r in refs) > 1]
     big = [LineString([nodes[r] for r in ways[ref][0] if r in nodes]) for members, t in relations if t.get("natural") == "water" for ref, role in members if role != "inner" and ref in ways and sum(r in nodes for r in ways[ref][0]) > 1]
     if sheet:
@@ -328,7 +345,7 @@ def build(name, cache: Path):
         for _, p, label in found:
             if sum(k["use"] == use for k in picks) >= count:
                 break
-            if all(math.hypot(k["x"] - p.x, k["y"] - p.y) > 150 for k in picks) and float(ground(p.x, p.y)) > 1.5:
+            if all(math.hypot(k["x"] - p.x, k["y"] - p.y) > 150 for k in picks) and (float(ground(p.x, p.y)) > 1.5 or site.get("sheet") == "polder"):
                 picks.append({"name": label, "use": use, "x": round(p.x, 1), "y": round(p.y, 1), "z": round(float(ground(p.x, p.y)), 1)})
     # the command centre is our own choice of site, not a statement about any real institution
     far = np.hypot(rows[:, 0] - SIZE / 2, rows[:, 1] - SIZE / 2)
@@ -343,7 +360,7 @@ def build(name, cache: Path):
         pen.polygon([(x / CELL - 0.5, y / CELL - 0.5) for x, y in rings[k]], fill=int(k) + 1)
     footprint = np.asarray(canvas).astype(np.uint16)
     bases = np.array([min(float(np.min(ground(r[:, 0], r[:, 1]))), float(ground(c[0], c[1]))) for r, c in zip(rings, rows)]) if len(rows) else np.zeros(0)
-    keep = bases > 1.5
+    keep = bases > (1.5 if site.get("sheet") != "polder" else -90)
     rng = np.random.default_rng(11)
     trees = []
     for a in areas:
@@ -362,12 +379,9 @@ def build(name, cache: Path):
     inner = ((ij >= 0) & (ij < n)).all(1)
     free = np.ones(len(spots), bool)
     free[inner] = footprint[ij[inner, 1], ij[inner, 0]] == 0
-    spots = spots[free & (ground(spots[:, 0], spots[:, 1]) > 1.8)]
+    spots = spots[free & (ground(spots[:, 0], spots[:, 1]) > (1.8 if site.get("sheet") != "polder" else -90))]
     trees = np.c_[spots, rng.uniform(0.8, 1.7, len(spots))]
 
-    flood = None
-    if name == "flood":  # raise the lake until one building in seven stands in water
-        flood = round(float(np.percentile(bases[keep], 14)) + 1.2, 1)
     mud = _gully(ground, rows, rivers) if name == "debris_flow" else []
 
     offsets = np.cumsum([0] + [len(r) for r in rings]).astype(np.int32)
@@ -377,12 +391,53 @@ def build(name, cache: Path):
     footprint = remap[footprint]
     kept = [rings[k] for k in np.flatnonzero(keep)]
     offsets = np.cumsum([0] + [len(r) for r in kept]).astype(np.int32)
-    info = {**{k: site[k] for k in ("place", "lat", "lon")}, "disaster": name, "size": SIZE, "datum": round(datum, 1), "water_level": 1.0 if sheet else None, "flood_level": flood, "roads": roads,
-            "areas": sorted(areas, key=lambda a: -a.pop("s")), "rivers": rivers, "landmarks": picks, "mud": mud, "stats": {"buildings": int(keep.sum()), "roads_km": round(sum(LineString(r["p"]).length for r in roads) / 1000, 1),
+    info = {**{k: site[k] for k in ("place", "lat", "lon")}, "disaster": name, "size": SIZE, "datum": round(datum, 1), "water_level": 1.0 if site.get("sheet") else None, "roads": roads,
+            "areas": sorted(areas, key=lambda a: -a.pop("s")), "rivers": rivers, "landmarks": picks, "mud": mud, "dike": site.get("dike"), "breach": site.get("breach"), "stats": {"buildings": int(keep.sum()), "roads_km": round(sum(LineString(r["p"]).length for r in roads) / 1000, 1),
             "relief_m": round(float(np.ptp(z[inside & ~wet])), 0)}, "sources": ["OpenStreetMap contributors (ODbL)", "CBMF (CC BY 4.0)" if site.get("cbmf") else "CNBH-10m heights (CC BY 4.0)", "Mapzen / SRTM elevation"]}
     np.savez_compressed(HERE / f"{name}.npz", terrain=np.round(z * 10).astype(np.int16), footprint=footprint, rings=np.round(np.vstack(kept) * 10).astype(np.int16), offsets=offsets,
-                        buildings=np.c_[rows[keep][:, :6], bases[keep]].astype(np.float32), trees=trees.astype(np.float32), info=np.frombuffer(json.dumps(info, ensure_ascii=False).encode(), np.uint8))
+                        buildings=np.c_[rows[keep][:, :6], bases[keep]].astype(np.float32), trees=trees.astype(np.float32), lake=np.packbits(wet), info=np.frombuffer(json.dumps(info, ensure_ascii=False).encode(), np.uint8))
     print(name, info["place"], info["stats"], "water", round(float((wet & inside).sum() / inside.sum()), 2), "landmarks", [f"{k['use']}:{k['name']}" for k in picks][:9], (HERE / f"{name}.npz").stat().st_size // 1024, "KB", flush=True)
+
+
+def _missing(sample, frame, rings, streets, nodes, open_land):
+    """Blocks the height map shows as built although nobody has mapped their outlines.
+
+    Their height is measured; the outline is a plain slab laid out along the neighbouring streets."""
+    from shapely.geometry import LineString, Polygon, box
+    from shapely.ops import unary_union
+    from shapely.prepared import prep
+
+    lines, bins = [], np.zeros(45)
+    for refs, t in streets:
+        line = [nodes[r] for r in refs if r in nodes]
+        if len(line) > 1:
+            width = WIDTH[t["highway"]]
+            lines.append(LineString(line).buffer(width / 2 + 5))
+            for (ax, ay), (bx, by) in zip(line[:-1], line[1:]):
+                bins[int(math.degrees(math.atan2(by - ay, bx - ax)) % 90 / 2)] += math.hypot(bx - ax, by - ay)
+    lay = math.radians(float(np.argmax(bins)) * 2 + 1)
+    taken = unary_union([Polygon(r).buffer(7) for r in rings] + lines + list(open_land))
+    blocked, rng, out = prep(taken), np.random.default_rng(17), []
+    step = 27.0
+    centre = np.array([SIZE / 2, SIZE / 2])
+    along, across = np.array([math.cos(lay), math.sin(lay)]), np.array([-math.sin(lay), math.cos(lay)])
+    count = int(SIZE * 0.75 / step)
+    spots = np.array([centre + along * (a * 52.0) + across * (b * step) for a in range(-count // 2 - 6, count // 2 + 7) for b in range(-count, count + 1)])
+    spots = spots[((spots > 25) & (spots < SIZE - 25)).all(1)]
+    tests = np.vstack([spots + along * d for d in (-14, 0, 14)])
+    seen = sample(*frame.geo(tests[:, 0], tests[:, 1])).reshape(3, -1)
+    for (x, y), h in zip(spots, seen.T):
+        if np.isfinite(h).sum() < 2 or np.nanmedian(h) < 7:
+            continue
+        height = float(np.nanmedian(h))
+        length, depth = (rng.uniform(30, 44), rng.uniform(11, 14)) if height < 34 else (rng.uniform(24, 34), rng.uniform(15, 20))
+        a, b = along * length / 2, across * depth / 2
+        ring = np.array([np.array([x, y]) + s * a + t * b for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        shape = Polygon(ring)
+        if blocked.intersects(shape) or not box(0, 0, SIZE, SIZE).contains(shape):
+            continue
+        out.append((ring, [x, y, length, depth, min(height, 120), RES if height < 60 else OFFICE, shape.area]))
+    return out
 
 
 def _sampler(grid):

@@ -1,82 +1,91 @@
 <template>
   <section class="command" :class="{ boarded, looking: cursor !== null }" aria-label="指挥态势">
-    <div class="command__stage">
-      <canvas ref="canvas" tabindex="0" aria-label="灾区三维场景。拖动旋转，滚轮缩放，点击设备查看，按住可移动的设备拖动调整位置，点击地面探测信号"></canvas>
-      <div ref="labels" class="labels" aria-hidden="true">
-        <span v-for="mark in landmarks" :key="mark.name" class="place" :data-place="mark.name">{{ mark.name }}</span>
-        <span v-for="d in tags" :key="d.id" class="tag" :class="[d.tone, { on: d.id === selected }]" :data-device="d.id">{{ d.name }}<em v-if="d.note" class="num">{{ d.note }}</em></span>
-      </div>
+    <canvas ref="canvas" tabindex="0" aria-label="灾区三维场景。拖动旋转，滚轮缩放，点击设备查看，按住可移动的设备拖动调整位置，点击地面探测信号"></canvas>
+    <div ref="labels" class="labels" aria-hidden="true">
+      <span v-for="mark in landmarks" :key="mark.name" class="place" :data-place="mark.name">{{ mark.name }}</span>
+      <span v-for="d in tags" :key="d.id" class="tag" :class="[d.tone, { on: d.id === selected }]" :data-device="d.id">{{ d.name }}<em v-if="d.note" class="num">{{ d.note }}</em></span>
+    </div>
 
-      <Situation v-if="!boarded" class="command__sit" :state="state" :source="scene?.source" :event="scene?.scene.event" :catalog="catalog" :current="current" @open="open" @select="pick" />
-
-      <div v-if="!boarded" class="views" role="group" aria-label="视图">
+    <template v-if="!boarded && scene">
+      <Gauges class="command__top" :state="state" :event="scene.scene.event" :place="scene.scene.place" :source="scene.source" :hazard="scene.hazard" :catalog="catalog" :current="current" @open="open" />
+      <aside class="side">
+        <Fleet :devices="state?.devices" :selected="selected" @select="pick" />
+        <Inspector v-if="shown" :device="shown" :focus="focus" :link="link" :profile="profile" :name-of="nameOf" @command="run" @board="board" @pick="(key) => { link = key; }" />
+      </aside>
+      <footer class="deck">
+        <Feeds ref="feeds" :devices="state?.devices" :selected="selected" :count="feedCount" @board="enter" />
+        <Timeline class="deck__line" :series="series" :lanes="lanes" :log="log" :devices="state?.devices" :now="now" :cursor="cursor" :paused="state?.paused" :rate="state?.rate" :rain="state?.rain" :kind="scene.hazard.kind" :phase="state?.phase" :selected="selected" :busy="busy" :tool="tool" @command="run" @seek="seek" @optimise="optimise" @tool="examine" @select="pick" />
+      </footer>
+      <ol class="news" aria-live="polite"><li v-for="e in log.slice(-3)" :key="e.seq" :class="e.level"><span class="num">{{ clock(e.t) }}</span>{{ e.text }}</li></ol>
+      <div class="views" role="group" aria-label="视图">
         <button type="button" @click="world?.home(true)">全景</button><button type="button" @click="world?.top()">俯视</button>
         <button v-for="l in LAYERS" :key="l.key" type="button" :class="{ on: layers[l.key] }" :aria-pressed="layers[l.key]" @click="toggle(l.key)">{{ l.label }}</button>
+        <p v-if="layers.people" class="legend"><span v-for="l in LEVELS" :key="l.key"><i :style="{ background: l.color }"></i>{{ l.label }}</span></p>
       </div>
-      <p v-if="!boarded && log.length" class="news" :class="log.at(-1).level" aria-live="polite"><span class="num">{{ clock(log.at(-1).t) }}</span>{{ log.at(-1).text }}</p>
-      <p v-if="!boarded" class="legend"><span v-for="l in LEVELS" :key="l.key"><i :style="{ background: l.color }"></i>{{ l.label }}</span><span><i class="team"></i>救援队</span><span class="wash">水墨为无信号，设色为已恢复</span></p>
+    </template>
 
-      <!-- drag preview -->
-      <div v-if="drag" class="float drag" :class="{ bad: drag.answer?.blocked || drag.answer?.connected === false }" :style="floatAt(drag)">
-        <template v-if="drag.answer"><p v-if="drag.answer.blocked">水面，地面设备到不了</p><template v-else><p class="delta num"><b class="up">+{{ drag.answer.gain }}</b><b class="down">−{{ drag.answer.loss }}</b><span>人</span></p><p>{{ drag.answer.connected ? `经 ${drag.answer.uplink || "卫星"} 回传` : "够不到任何中继，会失去回传" }}</p></template></template><p v-else>正在估算</p>
-      </div>
-
-      <!-- signal probe -->
-      <div v-if="probe" class="float probe" :style="floatAt(probe)" role="dialog" aria-label="此处信号">
-        <header><b :class="probe.usable ? 'good' : 'bad'">{{ probe.usable ? "此处能上网" : probe.water ? "水面" : "此处没有可用信号" }}</b><button type="button" aria-label="关闭" @click="closeProbe">×</button></header>
-        <ul v-if="probe.heard?.length"><li v-for="h in probe.heard.slice(0, 3)" :key="h.id"><span>{{ h.name }}</span><s><u :style="{ width: `${Math.min(100, Math.max(3, (h.rsrp + 130) * 1.5))}%` }" :class="{ weak: h.rsrp <= probe.limit }"></u></s><em class="num">{{ h.rsrp }} dBm</em></li></ul>
-        <template v-if="!probe.water"><p>在此增派</p><div><button v-for="(kind, id) in kinds" :key="id" type="button" :title="kind.label" @click="deploy(id)">{{ CALL[id] }}</button></div></template>
-      </div>
-
-      <!-- N-1 check -->
-      <div v-if="tool === 'resilience'" class="check" role="dialog" aria-label="韧性体检">
-        <header><b>任意一台失效会怎样</b><button type="button" aria-label="关闭" @click="tool = null">×</button></header>
-        <p v-if="!report">正在逐台推演</p>
-        <template v-else><p>{{ verdict }}</p>
-          <ol><li v-for="item in report.items.slice(0, 8)" :key="item.id"><button type="button" @click="pick(item.id)"><b>{{ item.name }}</b><s><u :style="{ width: `${(item.lost / Math.max(report.items[0].lost, 1)) * 100}%` }"></u></s><em class="num">−{{ item.lost }} 人</em><span v-if="item.rescuers">含救援 {{ item.rescuers }} 人</span><span v-else-if="item.stranded.length">连带 {{ item.stranded.join("、") }}</span></button></li></ol></template>
-      </div>
-
-      <!-- on board -->
-      <div v-if="boarded" class="hud">
-        <p class="hud__top"><b>{{ device?.name }}</b><span class="num">航向 {{ Math.round(device?.heading || 0) }}°</span><span class="num">离地 {{ Math.round(device?.agl || 0) }} m</span><span class="num">{{ fixed(device?.speed, 0) }} m/s</span></p>
-        <p class="hud__feed" :class="{ bad: !video?.fps }">{{ video?.fps ? `画面 ${video.profile}，${fixed(video.fps, 0)} 帧，链路还能承载 ${rateText(video.available)}` : "回传带宽不足，画面中断" }}</p>
-        <p class="hud__keys"><template v-if="device?.kind === 'uav'"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 平移 <kbd>Q</kbd><kbd>E</kbd> 转向 <kbd>R</kbd><kbd>F</kbd> 升降 </template><button type="button" @click="board(null)">离开视角</button></p>
-        <div v-if="!video?.fps" class="hud__lost" aria-hidden="true"></div>
-      </div>
-
-      <p v-if="toast" class="toast" :class="notice.tone" role="status">{{ notice.text }}</p>
-      <div v-if="!scene || failure" class="wait" role="status"><img :src="mark" alt="" width="66" height="66" /><p>{{ failure || (status === "failed" ? notice.text : status === "retry" ? "正在重新连接仿真引擎" : "正在铺开灾区图卷") }}</p><button v-if="failure" type="button" @click="open(current)">重新加载</button></div>
+    <!-- drag preview -->
+    <div v-if="drag" class="float drag" :class="{ bad: drag.answer?.blocked || drag.answer?.connected === false }" :style="floatAt(drag)">
+      <template v-if="drag.answer"><p v-if="drag.answer.blocked">被水淹没，地面设备到不了</p><template v-else><p class="delta num"><b class="up">+{{ drag.answer.gain }}</b><b class="down">−{{ drag.answer.loss }}</b><span>人</span></p><p>{{ drag.answer.connected ? `经 ${drag.answer.uplink || "卫星"} 回传` : "够不到任何中继，会失去回传" }}</p></template></template><p v-else>正在估算</p>
     </div>
-    <footer v-if="!boarded" class="colophon">
-      <LinkRose v-if="shown" class="colophon__rose" :name="shown.name" :device="shown" :links="focus?.links || []" :devices="state?.devices" :crowd="crowd" :size="scene?.scene.size" :active="link" :name-of="nameOf" @pick="(key) => { link = key; }" />
-      <DeviceNote v-if="shown" class="colophon__note" :device="shown" :focus="focus" :link="link" :profile="profile" :name-of="nameOf" @command="run" @board="board" />
-      <Timeline class="colophon__line" :series="series" :lanes="lanes" :log="log" :devices="state?.devices" :now="now" :cursor="cursor" :paused="state?.paused" :rate="state?.rate" :rain="state?.rain" :phase="state?.phase" :selected="selected" :busy="busy" :tool="tool" @command="run" @seek="seek" @optimise="optimise" @tool="examine" @select="pick" />
-    </footer>
+
+    <!-- signal probe -->
+    <div v-if="probe" class="float probe" :style="floatAt(probe)" role="dialog" aria-label="此处信号">
+      <header><b :class="probe.usable ? 'good' : 'bad'">{{ probe.usable ? "此处能上网" : probe.water ? "水面" : "此处没有可用信号" }}</b><button type="button" aria-label="关闭" @click="closeProbe">×</button></header>
+      <ul v-if="probe.heard?.length"><li v-for="h in probe.heard.slice(0, 3)" :key="h.id"><span>{{ h.name }}</span><s><u :style="{ width: `${Math.min(100, Math.max(3, (h.rsrp + 130) * 1.5))}%` }" :class="{ weak: h.rsrp <= probe.limit }"></u></s><em class="num">{{ h.rsrp }} dBm</em></li></ul>
+      <p>在此增派</p><div><button v-for="(kind, id) in kinds" :key="id" type="button" :title="kind.label" @click="deploy(id)">{{ CALL[id] }}</button></div>
+    </div>
+
+    <!-- N-1 check -->
+    <div v-if="tool === 'resilience'" class="float check" role="dialog" aria-label="韧性体检">
+      <header><b>任意一台失效会怎样</b><button type="button" aria-label="关闭" @click="tool = null">×</button></header>
+      <p v-if="!report">正在逐台推演</p>
+      <template v-else><p>{{ verdict }}</p>
+        <ol><li v-for="item in report.items.slice(0, 8)" :key="item.id"><button type="button" @click="pick(item.id)"><b>{{ item.name }}</b><s><u :style="{ width: `${(item.lost / Math.max(report.items[0].lost, 1)) * 100}%` }"></u></s><em class="num">−{{ item.lost }} 人</em><span v-if="item.rescuers">含救援 {{ item.rescuers }} 人</span><span v-else-if="item.stranded.length">连带 {{ item.stranded.join("、") }}</span></button></li></ol></template>
+    </div>
+
+    <!-- on board -->
+    <div v-if="boarded" class="hud">
+      <div class="hud__tape" aria-hidden="true"><span v-for="t in tape" :key="t.deg" class="num" :style="{ left: `${50 + t.off}%` }" :class="{ major: t.name }">{{ t.name || t.deg }}</span></div>
+      <p class="hud__name"><b>{{ device?.name }}</b>{{ device?.label }}</p>
+      <dl class="hud__left"><div><dt>离地</dt><dd class="num">{{ Math.round(device?.agl || 0) }}<small>m</small></dd></div><div><dt>速度</dt><dd class="num">{{ fixed(device?.speed, 0) }}<small>m/s</small></dd></div><div v-if="device?.kind === 'uav'"><dt>电量</dt><dd class="num">{{ Math.round(device?.battery || 0) }}<small>%</small></dd></div></dl>
+      <dl class="hud__right"><div><dt>接入</dt><dd class="num">{{ device?.users ?? 0 }}<small>人</small></dd></div><div><dt>回传余量</dt><dd class="num">{{ rateText(video?.available) }}</dd></div><div><dt>往返</dt><dd class="num">{{ fixed(device?.rtt, 0) }}<small>ms</small></dd></div></dl>
+      <svg class="hud__sight" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 38v14M60 68v14M38 60h14M68 60h14" /><circle cx="60" cy="60" r="2" /></svg>
+      <p class="hud__feed" :class="{ bad: !video?.fps }">{{ video?.fps ? `图传 ${video.profile}　${fixed(video.fps, 0)} fps　丢包 ${percent(video.loss, 2)}` : "回传带宽不足，图传中断" }}</p>
+      <p class="hud__keys"><template v-if="device?.kind === 'uav'"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>平移<kbd>Q</kbd><kbd>E</kbd>转向<kbd>R</kbd><kbd>F</kbd>升降</template><button type="button" @click="board(null)">退出视角</button></p>
+    </div>
+
+    <p v-if="toast" class="toast" :class="notice.tone" role="status">{{ notice.text }}</p>
+    <div v-if="!ready || failure" class="wait" role="status"><img :src="mark" alt="" width="58" height="58" /><p>{{ failure || (status === "failed" ? notice.text : status === "retry" ? "正在重新连接仿真引擎" : `正在载入${stage}`) }}</p><button v-if="failure" type="button" @click="open(current)">重新加载</button></div>
   </section>
 </template>
 
 <script setup>
 import { computed, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { LEVELS, TwinScene } from "../twin/scene3d.js";
-import { clock, fixed, rateText, useTwin } from "../twin/store.js";
+import { clock, fixed, percent, rateText, useTwin } from "../twin/store.js";
 import { rescueApiBase } from "../utils/runtimeEndpoints";
 import mark from "../assets/icon.svg";
-import Situation from "../twin/panels/Situation.vue";
-import LinkRose from "../twin/panels/LinkRose.vue";
-import DeviceNote from "../twin/panels/DeviceNote.vue";
+import Gauges from "../twin/panels/Gauges.vue";
+import Fleet from "../twin/panels/Fleet.vue";
+import Inspector from "../twin/panels/Inspector.vue";
+import Feeds from "../twin/panels/Feeds.vue";
 import Timeline from "../twin/panels/Timeline.vue";
 
 const twin = useTwin();
 const { scene, state, series, lanes, log, now, cursor, status, selected, notice, device, focus, nameOf, seek, select, command, ask, drive, say } = twin;
 const CALL = { macro: "铁塔", uav: "鸿雁", vehicle: "驿车", manpack: "行囊", wifi: "萤火", sat: "天枢", leo: "天梭", hf: "烽火", micro: "毫光" };
-const LAYERS = [{ key: "people", label: "人员" }, { key: "spokes", label: "接入" }, { key: "neighbours", label: "备选链路" }];
-const layers = reactive({ people: true, spokes: true, neighbours: false });
+const LAYERS = [{ key: "people", label: "人员" }, { key: "signal", label: "信号" }, { key: "spokes", label: "接入" }, { key: "neighbours", label: "备选链路" }];
+const layers = reactive({ people: true, signal: false, spokes: true, neighbours: false });
 const canvas = ref(null);
 const labels = ref(null);
 const world = shallowRef(null);
-const crowd = shallowRef(null);
+const feeds = ref(null);
+const ready = ref(false);
+const stage = ref("灾区场景");
+const feedCount = ref(3);
 const catalog = ref({});
-const current = ref("standard:typhoon");
+const current = ref("standard:rainstorm");
 const link = ref("");
 const profile = shallowRef(null);
 const drag = ref(null);
@@ -95,7 +104,7 @@ let previewAt = 0;
 
 const kinds = computed(() => Object.fromEntries(Object.entries(scene.value?.kinds || {}).filter(([k]) => !["macro", "micro"].includes(k))));
 const shown = computed(() => device.value || state.value?.devices.find((d) => d.kind === "core") || null);
-const landmarks = computed(() => scene.value?.scene.landmarks.filter((m) => m.use !== "command") || []);
+const landmarks = computed(() => (scene.value?.scene.landmarks || []).filter((m, k, all) => m.use !== "command" && all.findIndex((o) => o.name === m.name) === k));
 const video = computed(() => focus.value?.video);
 const verdict = computed(() => {
   const worst = report.value.items[0];
@@ -110,24 +119,29 @@ twin.on("state", (message) => {
   if (JSON.stringify(next) !== JSON.stringify(tags.value)) tags.value = next;
   world.value?.setState(message);
 });
-twin.on("users", (message) => {
-  crowd.value = markRaw(message);
-  world.value?.setUsers(message);
-});
+twin.on("users", (message) => world.value?.setUsers(message));
+twin.on("depth", (message, instant) => world.value?.setHazard(message, instant));
 twin.on("field", (message, instant) => world.value?.setField(message.n, message.data, instant));
-twin.on("scene", (message) => {
+let turn = 0;
+twin.on("scene", async (message) => {
+  const mine = (turn += 1); // a newer choice wins over a scene that is still loading
   world.value?.dispose();
   world.value = null;
+  ready.value = false;
   failure.value = "";
   try {
-    const built = markRaw(new TwinScene(canvas.value, message, { onSelect: pick, onProbe: inspect, onDrag: preview, onDrop: relocate, canDrag: () => cursor.value === null, onFrame: paint }));
+    const built = markRaw(await TwinScene.create(canvas.value, message, { onSelect: pick, onProbe: inspect, onDrag: preview, onDrop: relocate, canDrag: () => cursor.value === null, onFrame: paint }, (text) => { stage.value = text; }));
+    if (mine !== turn) { built.dispose(); return; }
     if (import.meta.env.DEV) window.__twin = built;
     world.value = built;
     fit();
+    twin.replay();
     Object.entries(layers).forEach(([k, v]) => built.setLayer(k, v));
+    built.focus(selected.value || "CMD", false);
     if (live.value) built.start();
+    ready.value = true;
   } catch (error) {
-    failure.value = `三维场景无法显示：${error.message}。请确认浏览器已启用硬件加速。`;
+    if (mine === turn) failure.value = `三维场景无法显示：${error.message}。请确认浏览器已启用硬件加速。`;
   }
 });
 
@@ -151,7 +165,7 @@ const run = async (cmd, args) => {
   const result = await command(cmd, args);
   if (cmd === "rehearse" && result) {
     tool.value = report.value = null;
-    command("rate", { value: 4 });
+    command("rate", { value: 2 });
     world.value?.home(true);
   }
 };
@@ -232,6 +246,11 @@ const deploy = async (kind) => {
 const KEYS = { KeyW: { forward: 1 }, KeyS: { forward: -1 }, KeyA: { right: -1 }, KeyD: { right: 1 }, KeyQ: { yaw: -1 }, KeyE: { yaw: 1 }, KeyR: { up: 1 }, KeyF: { up: -1 } };
 const held = new Set();
 let pulse = 0;
+const enter = (id) => { pick(id); board(id); };
+const tape = computed(() => {
+  const heading = device.value?.heading || 0;
+  return Array.from({ length: 25 }, (_, k) => Math.round(heading / 10) * 10 + (k - 12) * 10).map((deg) => ({ deg: ((deg % 360) + 360) % 360, off: (deg - heading) * 0.42 })).filter((t) => Math.abs(t.off) < 47).map((t) => ({ ...t, name: { 0: "北", 90: "东", 180: "南", 270: "西" }[t.deg] }));
+});
 const board = (id) => {
   boarded.value = Boolean(id);
   held.clear();
@@ -247,7 +266,6 @@ const board = (id) => {
     }, 180);
   }
 };
-watch(video, (v) => { if (boarded.value) world.value?.setSharpness(v?.fps ? Math.min(v.height, 1080) : 120); });
 watch(device, (d) => { if (boarded.value && !d?.working) board(null); });
 const onKey = (e) => {
   if (!live.value || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, select, textarea")) return;
@@ -267,7 +285,21 @@ const onKey = (e) => {
 
 const fit = () => {
   const { clientWidth, clientHeight } = canvas.value.parentElement;
+  feedCount.value = clientWidth > 2200 ? 4 : clientWidth > 1420 ? 3 : 2;
   world.value?.resize(clientWidth, clientHeight);
+  world.value?.setMargins(clientWidth > 1000 ? { top: 118, right: 348, bottom: 190, left: 0 } : { top: 118, right: 0, bottom: 0, left: 0 });
+};
+/** Tells the picture where the page left holes for the on-board cameras. */
+const frameFeeds = () => {
+  const list = boarded.value ? [] : feeds.value?.list || [];
+  const origin = canvas.value.getBoundingClientRect();
+  const kept = Object.fromEntries((world.value.windows || []).map((w) => [w.id, w.last]));
+  world.value.setFeeds(list.flatMap((f) => {
+    const box = canvas.value.parentElement.querySelector(`[data-feed="${f.id}"]`)?.getBoundingClientRect();
+    if (!box?.width) return [];
+    const height = f.video?.height || 0;
+    return [{ id: f.id, x: box.left - origin.left + 1, y: box.top - origin.top + 1, width: box.width - 2, height: box.height - 2, lost: f.lost, fps: Math.min(f.video?.fps || 0, 14), blocks: height >= 720 ? 0 : height >= 480 ? 2 : height >= 240 && f.video.fps > 5 ? 4 : 7, noise: Math.min((f.video?.loss || 0) * 6, 0.8), last: kept[f.id] }];
+  }));
 };
 // Runs once per rendered frame: device names first, then places, each only where there is room.
 let tick = 0;
@@ -277,7 +309,8 @@ const paint = () => {
   if (!view || !labels.value) return;
   if ((tick += 1) % 24 === 1) {
     const origin = canvas.value.getBoundingClientRect();
-    blocked = [...canvas.value.parentElement.querySelectorAll(".sit, .views, .check, .probe, .legend")].map((n) => n.getBoundingClientRect()).map((r) => [r.left - origin.left - 6, r.top - origin.top - 4, r.right - origin.left + 6, r.bottom - origin.top + 4]);
+    frameFeeds();
+    blocked = [...canvas.value.parentElement.querySelectorAll(".command__top, .side, .deck, .views, .news, .check, .probe")].map((n) => n.getBoundingClientRect()).map((r) => [r.left - origin.left - 6, r.top - origin.top - 4, r.right - origin.left + 6, r.bottom - origin.top + 4]);
   }
   const taken = [];
   const free = (x, y, w, h) => !blocked.some((r) => x + w / 2 > r[0] && x - w / 2 < r[2] && y > r[1] && y - h < r[3]) && !taken.some((r) => Math.abs(r[0] - x) < (r[2] + w) / 2 + 5 && y - h < r[1] && r[1] - r[3] < y);
@@ -300,7 +333,7 @@ const paint = () => {
   for (const node of nodes) {
     const entry = view.devices.get(node.dataset.device);
     const hidden = boarded.value ? node.dataset.device === selected.value : entry?.data.status === "standby";
-    put(node, hidden ? null : view.project(view.anchor(node.dataset.device)), 18);
+    put(node, hidden ? null : view.project(view.anchor(node.dataset.device)), 20);
   }
   for (const node of labels.value.querySelectorAll(".place")) {
     const m = landmarks.value.find((l) => l.name === node.dataset.place);
@@ -343,36 +376,33 @@ onBeforeUnmount(() => {
   world.value?.dispose();
 });
 </script>
-
 <style scoped>
-/* one wide picture, and its inscription underneath */
-.command { display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 100%; height: 100%; background: var(--paper-0); }
-.command__stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.colophon { display: grid; grid-template: minmax(0, 1fr) / 300px 452px minmax(0, 1fr); height: 312px; background: var(--paper-1); border-top: 1px solid var(--line); } .colophon > * { min-height: 0; overflow: hidden; } .colophon__rose { padding: 6px 10px 0 14px; } .colophon__note, .colophon__line { border-left: 1px solid var(--line-soft); }
+.command { position: absolute; inset: 0; overflow: hidden; background: #0a0e10; }
 canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; outline-offset: -3px; touch-action: none; }
-.command__sit { position: absolute; left: 26px; top: 20px; pointer-events: none; } .command__sit :deep(select), .command__sit :deep(.link), .command__sit :deep(dl div) { pointer-events: auto; }
-.command__stage::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; width: 600px; height: 100%; background: linear-gradient(90deg, rgba(244, 247, 242, .93) 34%, rgba(244, 247, 242, .55) 68%, transparent); pointer-events: none; } .boarded .command__stage::before { display: none; }
-.command__sit, .views, .legend, .news, .labels, .float, .check, .hud, .toast { z-index: 2; }
+.command::after { content: ""; position: absolute; inset: auto 0 0; z-index: 2; height: 300px; background: linear-gradient(transparent, rgba(5, 8, 10, .34) 38%, rgba(5, 8, 10, .74)); pointer-events: none; } .boarded::after { height: 90px; }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.command__top { position: absolute; inset: var(--nav) 0 auto; z-index: 3; }
+.side { position: absolute; right: 0; top: calc(var(--nav) + 66px); bottom: 0; z-index: 4; display: grid; grid-template-rows: minmax(150px, 41%) minmax(0, 1fr); width: 336px; background: var(--glass); backdrop-filter: blur(16px) saturate(1.15); border-left: 1px solid var(--line-soft); }
+.deck { position: absolute; left: 16px; right: 352px; bottom: 14px; z-index: 3; display: flex; align-items: flex-end; gap: 12px; } .deck__line { flex: 1; height: 166px; }
+.news { position: absolute; left: 18px; bottom: 192px; z-index: 3; display: grid; gap: 3px; max-width: 560px; margin: 0; padding: 0; list-style: none; pointer-events: none; } .news li { overflow: hidden; color: var(--ink-2); font-size: 13.500px; line-height: 1.45; text-overflow: ellipsis; text-shadow: 0 1px 4px #000, 0 0 12px rgba(0, 0, 0, .7); white-space: nowrap; } .news li:last-child { color: var(--ink-1); font-size: 15px; } .news span { margin-right: 9px; color: var(--ink-3); } .news .bad:last-child { color: #ff9b8a; } .news .good:last-child { color: #8ff0c8; } .news .warn:last-child { color: #ffd08a; }
+.views { position: absolute; right: 352px; bottom: 192px; z-index: 3; display: flex; align-items: center; } .views button { margin-left: -1px; padding: 5px 12px; border: 1px solid var(--line); background: var(--glass); color: var(--ink-2); font-size: 13px; backdrop-filter: blur(10px); } .views button:first-of-type { border-radius: 4px 0 0 4px; } .views button:last-of-type { border-radius: 0 4px 4px 0; } .views button:hover { color: var(--ink-1); } .views .on { color: var(--azurite); }
+.legend { order: -1; display: flex; gap: 12px; margin: 0 14px 0 0; color: var(--ink-1); font-size: 12.500px; text-shadow: 0 1px 4px #000; } .legend span { display: inline-flex; align-items: center; gap: 5px; } .legend i { width: 8px; height: 8px; border-radius: 50%; }
 .tag, .place { position: absolute; left: 0; top: 0; opacity: 0; white-space: nowrap; will-change: transform; }
-.tag { padding: 2px 8px 3px; border-radius: 4px; background: rgba(252, 253, 250, .93); box-shadow: 0 0 0 1px rgba(20, 36, 42, .2); font-size: 13.500px; font-weight: 700; line-height: 1.35; } .tag em { margin-left: 6px; color: var(--malachite); font-size: 14px; font-style: normal; font-weight: 600; }
-.tag.on { background: var(--azurite); color: #fff; box-shadow: none; } .tag.on em { color: #cdeadf; } .tag.off { color: var(--ink-3); text-decoration: line-through; } .tag.lost { background: var(--cinnabar); color: #fff; box-shadow: none; }
-.place { padding: 5px 3px; border-left: 2px solid var(--ink-1); background: rgba(252, 253, 250, .74); color: var(--ink-1); font-size: 12px; font-weight: 500; letter-spacing: .1em; line-height: 1.25; writing-mode: vertical-rl; }
-.views { position: absolute; right: 16px; top: 16px; display: flex; } .views button { margin-left: -1px; padding: 5px 12px; border: 1px solid var(--line); background: var(--sheet); color: var(--ink-2); font-size: 13.500px; } .views button:first-child { border-radius: 6px 0 0 6px; } .views button:last-child { border-radius: 0 6px 6px 0; } .views button:hover { color: var(--azurite); } .views .on { color: var(--azurite); font-weight: 700; }
-.legend { position: absolute; right: 16px; bottom: 12px; display: flex; gap: 14px; margin: 0; padding: 4px 12px; border-radius: 6px; background: rgba(251, 252, 250, .82); color: var(--ink-2); font-size: 12.500px; } .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend i { width: 9px; height: 9px; border-radius: 50%; } .legend .team { border-radius: 1px; background: #fff; box-shadow: inset 0 0 0 2.500px #2f9a7c; transform: rotate(45deg); } .wash { color: var(--ink-1); }
-.news { position: absolute; left: 26px; bottom: 14px; max-width: 520px; margin: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; } .news span { margin-right: 8px; color: var(--ink-2); } .news.bad { color: var(--cinnabar); } .news.good { color: var(--malachite); } .news.warn { color: var(--ochre); }
-.float, .check { position: absolute; background: var(--paper-1); border-radius: 8px; box-shadow: 0 8px 28px rgba(20, 36, 42, .2), 0 0 0 1px var(--line-soft); font-size: 14px; } .float p, .check p { margin: 0; }
-.drag { padding: 9px 14px; pointer-events: none; } .delta { display: flex; align-items: baseline; gap: 10px; font-size: 25px; line-height: 1.15; } .delta b { font-weight: 600; } .delta .up { color: var(--malachite); } .delta .down { color: var(--cinnabar); } .delta span { font-size: 14px; } .drag.bad { box-shadow: 0 8px 28px rgba(20, 36, 42, .2), 0 0 0 2px var(--cinnabar); }
-.probe { width: 252px; padding: 11px 14px 13px; } .check { left: 26px; bottom: 44px; width: 372px; padding: 14px 16px 10px; } header { display: flex; align-items: center; justify-content: space-between; } header b { font-size: 15.500px; } header button { width: 28px; height: 28px; margin: -4px -8px -4px 0; border: 0; border-radius: 50%; background: none; font-size: 20px; line-height: 1; } header button:hover { background: var(--paper-3); } .good { color: var(--malachite); } .bad { color: var(--cinnabar); }
-.probe ul, .check ol { display: grid; gap: 6px; margin: 9px 0 10px; padding: 0; list-style: none; } .probe li { display: grid; grid-template-columns: 58px 1fr 74px; align-items: center; gap: 8px; font-size: 13.500px; } em { font-style: normal; text-align: right; } s { display: block; height: 6px; border-radius: 3px; background: var(--paper-3); text-decoration: none; } u { display: block; height: 100%; border-radius: 3px; background: var(--malachite-fill); text-decoration: none; } u.weak { background: var(--ochre-fill); } .check u { background: var(--cinnabar); }
-.probe p { color: var(--ink-2); font-size: 13px; } .probe div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .probe div button { padding: 4px 9px; border: 1px solid var(--line); border-radius: 5px; background: none; font-size: 13.500px; } .probe div button:hover { border-color: var(--azurite); color: var(--azurite); }
-.check p { margin: 6px 0 0; line-height: 1.6; } .check ol { gap: 0; margin: 8px -8px 0; } .check li button { display: grid; grid-template-columns: 62px 1fr 74px; align-items: center; gap: 2px 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; text-align: left; } .check li button:hover { background: var(--paper-2); } .check li em { font-size: 15px; font-weight: 600; } .check li span { grid-column: 2 / -1; color: var(--ink-2); font-size: 12.500px; }
-.hud { position: absolute; inset: 0; pointer-events: none; } .hud p { position: absolute; left: 50%; margin: 0; padding: 7px 18px; transform: translateX(-50%); border-radius: 8px; background: rgba(251, 252, 250, .9); font-size: 14px; white-space: nowrap; } .hud__top { top: 18px; display: flex; gap: 22px; font-size: 17px !important; } .hud__feed { bottom: 66px; } .hud__feed.bad { color: var(--cinnabar); font-weight: 700; } .hud__keys { bottom: 16px; pointer-events: auto; } kbd { display: inline-block; min-width: 23px; margin-right: 3px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper-2); font: 600 13px/21px var(--figures); text-align: center; } .hud__keys button { margin-left: 14px; padding: 4px 14px; border: 0; border-radius: 5px; background: var(--azurite); color: #fff; } .hud__lost { position: absolute; inset: 0; z-index: -1; background: repeating-linear-gradient(0deg, rgba(233, 238, 234, .9) 0 5px, rgba(214, 223, 217, .92) 5px 10px); }
-.toast { position: absolute; left: 50%; bottom: 58px; margin: 0; padding: 9px 20px; transform: translateX(-50%); border-radius: 8px; background: var(--ink-1); color: #f6f8f5; font-size: 14.500px; } .toast.bad { background: var(--cinnabar); } .toast.good { background: var(--malachite); }
-.wait { position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--paper-0); text-align: center; } .wait p { max-width: 440px; margin: 0; font-size: 16px; } .wait img { animation: breathe 2.200s ease-in-out infinite; } .wait button { padding: 7px 20px; border: 0; border-radius: 6px; background: var(--azurite); color: #fff; }
-@keyframes breathe { 50% { opacity: .45; } }
-@media (max-width: 1500px) { .colophon { grid-template-columns: 250px 400px minmax(0, 1fr); } }
-@media (max-width: 1360px) { .command__sit { transform: scale(.86); transform-origin: 0 0; } .legend .wash { display: none; } }
-@media (max-width: 1100px) { .command { display: block; overflow: auto; } .command__stage { height: 62vh; } .colophon { grid-template-columns: 1fr; height: auto; } }
-@media (max-width: 900px) { .command__stage { height: 74vh; } .command__sit { transform: scale(.7); } .legend, .views { display: none; } }
+.tag { padding: 2px 7px 3px; border-left: 2px solid var(--malachite); background: rgba(8, 13, 16, .74); color: var(--ink-1); font-size: 12.500px; font-weight: 600; line-height: 1.3; } .tag::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 14px; background: rgba(237, 243, 241, .55); } .tag em { margin-left: 6px; color: var(--ink-2); font-size: 13px; font-style: normal; }
+.tag.on { border-color: var(--azurite); background: var(--azurite); color: var(--accent-ink); } .tag.on em { color: #0b3a50; } .tag.off { border-color: #8c3a2f; color: var(--ink-3); } .tag.lost { border-color: var(--cinnabar); color: #ffc3b8; }
+.place { color: rgba(237, 243, 241, .82); font-size: 12px; letter-spacing: .06em; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, .8); }
+.float { position: absolute; z-index: 6; border: 1px solid var(--line); border-radius: 5px; background: rgba(9, 14, 17, .9); backdrop-filter: blur(14px); font-size: 13.500px; } .float p { margin: 0; }
+.drag { padding: 9px 14px; pointer-events: none; } .delta { display: flex; align-items: baseline; gap: 10px; font-size: 25px; line-height: 1.15; } .delta b { font-weight: 600; } .delta .up { color: var(--malachite); } .delta .down { color: var(--cinnabar); } .delta span { font-size: 14px; } .drag.bad { border-color: var(--cinnabar); }
+.probe { width: 256px; padding: 11px 14px 13px; } .check { left: 18px; bottom: 270px; width: 384px; padding: 13px 16px 10px; } .float header { display: flex; align-items: center; justify-content: space-between; } .float header b { font-size: 15px; } .float header button { width: 28px; height: 28px; margin: -4px -8px -4px 0; border: 0; border-radius: 4px; background: none; font-size: 20px; line-height: 1; } .float header button:hover { background: rgba(255, 255, 255, .1); } .good { color: var(--malachite); } .bad { color: var(--cinnabar); }
+.probe ul, .check ol { display: grid; gap: 6px; margin: 9px 0 10px; padding: 0; list-style: none; } .probe li { display: grid; grid-template-columns: 58px 1fr 74px; align-items: center; gap: 8px; } em { font-style: normal; text-align: right; } s { display: block; height: 5px; border-radius: 3px; background: var(--paper-3); text-decoration: none; } u { display: block; height: 100%; border-radius: 3px; background: var(--malachite-fill); } u.weak { background: var(--ink-3); }
+.probe p { color: var(--ink-2); font-size: 13px; } .probe div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .probe div button { padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, .04); font-size: 13px; } .probe div button:hover { border-color: var(--azurite); color: var(--azurite); }
+.check p { margin: 6px 0 0; line-height: 1.6; } .check ol { gap: 0; margin: 8px -8px 0; } .check li button { display: grid; grid-template-columns: 62px 1fr 74px; align-items: center; gap: 2px 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: none; text-align: left; } .check li button:hover { background: rgba(255, 255, 255, .06); } .check li em { font-size: 15px; font-weight: 600; } .check li span { grid-column: 1 / -1; color: var(--ink-2); font-size: 12.500px; } .check u { background: var(--cinnabar); }
+.hud { position: absolute; inset: var(--nav) 0 0; z-index: 5; color: #f3fbf8; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); pointer-events: none; } .hud p { margin: 0; }
+.hud__tape { position: absolute; left: 50%; top: 22px; width: min(720px, 60vw); height: 34px; transform: translateX(-50%); border-bottom: 1px solid rgba(243, 251, 248, .55); mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent); } .hud__tape span { position: absolute; bottom: 7px; transform: translateX(-50%); font-size: 14px; opacity: .75; } .hud__tape span::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 1px; height: 5px; background: currentColor; } .hud__tape .major { font-size: 17px; font-weight: 700; opacity: 1; } .hud__tape::after { content: ""; position: absolute; left: 50%; bottom: -1px; border: 6px solid transparent; border-top: 0; border-bottom-color: var(--azurite); transform: translateX(-50%); }
+.hud__name { position: absolute; left: 28px; top: 24px; font-size: 14px; } .hud__name b { margin-right: 10px; font-size: 20px; } .hud dl { position: absolute; top: 50%; display: grid; gap: 18px; margin: 0; transform: translateY(-50%); } .hud__left { left: 28px; } .hud__right { right: 28px; text-align: right; } .hud dt { font-size: 12.500px; opacity: .8; } .hud dd { margin: 0; font-size: 30px; font-weight: 600; line-height: 1.05; } .hud small { margin-left: 3px; font-size: 15px; }
+.hud__sight { position: absolute; left: 50%; top: 50%; width: 120px; transform: translate(-50%, -50%); fill: none; stroke: rgba(243, 251, 248, .85); stroke-width: 1.500; } .hud__feed { position: absolute; left: 28px; bottom: 26px; font-size: 14px; } .hud__feed.bad { color: #ff9b8a; font-weight: 700; } .hud__keys { position: absolute; right: 28px; bottom: 22px; display: flex; align-items: center; gap: 5px; font-size: 13px; } kbd { min-width: 24px; padding: 2px 6px; border: 1px solid rgba(243, 251, 248, .45); border-radius: 3px; background: rgba(0, 0, 0, .35); font: 600 13px var(--figures); text-align: center; } .hud button { margin-left: 14px; padding: 6px 16px; border: 0; border-radius: 4px; background: var(--azurite); color: var(--accent-ink); font-weight: 700; text-shadow: none; pointer-events: auto; }
+.toast { position: absolute; left: 50%; top: calc(var(--nav) + 84px); z-index: 8; margin: 0; padding: 9px 20px; transform: translateX(-50%); border-left: 3px solid var(--azurite); border-radius: 3px; background: rgba(9, 14, 17, .92); font-size: 14.500px; } .toast.bad { border-color: var(--cinnabar); } .toast.good { border-color: var(--malachite); }
+.wait { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; justify-items: center; gap: 16px; background: #0a0e10; text-align: center; } .wait p { max-width: 460px; margin: 0; color: var(--ink-2); font-size: 15px; } .wait img { animation: breathe 2.200s ease-in-out infinite; } .wait button { padding: 7px 20px; border: 0; border-radius: 4px; background: var(--azurite); color: var(--accent-ink); font-weight: 700; }
+@keyframes breathe { 50% { opacity: .4; } }
+@media (max-width: 1000px) { .side { position: static; } .command { overflow: auto; } canvas, .labels { height: 68vh; } .side { width: 100%; margin-top: 68vh; } .deck, .views, .news { display: none; } }
 </style>

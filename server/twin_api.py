@@ -17,13 +17,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from linksim import ENGINE_VERSION
 from linksim.engine import KINDS, World, replay_world, standard_world
 from linksim.links import calibration
-from linksim.scene import DISASTERS, events
+from linksim.scene import DISASTERS, events, surroundings
 
 LOGGER = logging.getLogger("twin")
 TICK = 0.2
@@ -46,13 +46,13 @@ class LiveWorld:
         self.task: Optional[asyncio.Task] = None
         self.touched = time.monotonic()
         self.optimising = False
-        self.sent_field = -1
+        self.sent_field = self.sent_depth = -1
 
     def scene(self) -> Dict[str, Any]:
         w = self.world
         with self.lock:
             return {"type": "scene", "key": self.key, "title": w.title, "source": w.source, "engine": ENGINE_VERSION, "scene": w.scene.payload(),
-                    "history": list(w.history), "lanes": w.lanes, "log": list(w.log), "field": w.signal_field(), "kinds": {k: {"label": v[0], "agl": v[3]} for k, v in KINDS.items() if k != "core"}, "users": w.users_payload()}
+                    "history": list(w.history), "lanes": w.lanes, "log": list(w.log), "field": w.signal_field(), "kinds": {k: {"label": v[0], "agl": v[3]} for k, v in KINDS.items() if k != "core"}, "users": w.users_payload(), "hazard": w.hazard.payload(), "depth": w.depth_payload()}
 
     def run(self, message: Dict[str, Any]) -> Any:
         """Analysis requests only read the world; everything else is an operator action."""
@@ -95,7 +95,9 @@ class LiveWorld:
             field = self.world.signal_field() if refresh else None
             field = json.dumps(field, separators=(",", ":")) if field and self.world.field_version != self.sent_field else None
             self.sent_field = self.world.field_version if field else self.sent_field
-        return states, seq, users, sample, field
+            depth = json.dumps(self.world.depth_payload(), separators=(",", ":")) if self.world.hazard.version != self.sent_depth else None
+            self.sent_depth = self.world.hazard.version
+        return states, seq, users, sample, [m for m in (field, depth) if m]
 
     async def loop(self) -> None:
         count, sent = 0, None
@@ -104,10 +106,10 @@ class LiveWorld:
                 began = time.monotonic()
                 clients = list(self.clients.items())
                 try:
-                    states, seq, users, sample, field = await asyncio.to_thread(self._advance, {id(ws): (c["focus"], c["seq"]) for ws, c in clients}, count % 6 == 0)
+                    states, seq, users, sample, extra = await asyncio.to_thread(self._advance, {id(ws): (c["focus"], c["seq"]) for ws, c in clients}, count % 6 == 0)
                 except Exception:  # a broken step must be visible, not a silent freeze
                     LOGGER.exception("twin step failed for %s", self.key)
-                    states, seq, users, sample, field = {}, 0, "", None, None
+                    states, seq, users, sample, extra = {}, 0, "", None, []
                     await asyncio.sleep(1.0)
                 for ws, info in clients:
                     if id(ws) not in states:
@@ -117,8 +119,8 @@ class LiveWorld:
                         info["seq"] = seq
                         if count % 5 == 0:
                             await asyncio.wait_for(ws.send_text(users), 2.0)
-                        if field:
-                            await asyncio.wait_for(ws.send_text(field), 2.0)
+                        for message in extra:
+                            await asyncio.wait_for(ws.send_text(message), 2.0)
                         if sample is not None and sample is not sent:
                             await asyncio.wait_for(ws.send_text(json.dumps({"type": "sample", "row": sample})), 2.0)
                     except Exception:
@@ -217,6 +219,13 @@ def create_router(replays) -> APIRouter:
         except (FileNotFoundError, KeyError) as exc:
             raise HTTPException(status_code=404, detail="回放帧不存在") from exc
 
+    @router.get("/api/twin/sites/{disaster}/around")
+    def site_around(disaster: str) -> Response:
+        """Terrain, water and skyline of the 24 km around a site.  Never changes, so browsers may keep it."""
+        if disaster not in DISASTERS:
+            raise HTTPException(status_code=404, detail="场景不存在")
+        return Response(json.dumps(surroundings(disaster), separators=(",", ":")), media_type="application/json", headers={"Cache-Control": "public, max-age=86400"})
+
     @router.get("/api/twin/worlds/{key}")
     async def world_state(key: str, focus: str = "UAV-01") -> Dict[str, Any]:
         """Polling fallback for networks that drop WebSockets; advances the world when nobody streams it."""
@@ -226,7 +235,7 @@ def create_router(replays) -> APIRouter:
             with live.lock:
                 if not live.clients:
                     live.world.step(TICK)
-                return {"state": live.world.state_payload(focus), "users": live.world.users_payload(), "field": live.world.signal_field(), "history": list(live.world.history)[-5:]}
+                return {"state": live.world.state_payload(focus), "users": live.world.users_payload(), "field": live.world.signal_field(), "depth": live.world.depth_payload(), "history": list(live.world.history)[-5:]}
         return await asyncio.to_thread(work)
 
     @router.get("/api/twin/worlds/{key}/scene")

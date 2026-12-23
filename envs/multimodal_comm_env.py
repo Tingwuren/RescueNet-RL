@@ -303,6 +303,8 @@ class MultiModalCommEnv(gym.Env):
         if self.custom_base_station_specs is not None:
             if self.custom_base_station_specs:
                 self._apply_residual_base_stations(self.custom_base_station_specs)
+        elif self.scenario.has_residual_network and self.scenario.residual_sites:
+            self._apply_residual_base_stations(self._surviving_stations())
         elif self.scenario.has_residual_network:
             num_residual = int(self.num_users * self.residual_fraction)
             indices = self.np_random.choice(self.num_users, size=num_residual, replace=False)
@@ -415,6 +417,10 @@ class MultiModalCommEnv(gym.Env):
                     relay_paths.setdefault(int(user_id), int(relay_id))
                 reachable |= relayed
             capacity *= .5
+        # Sharing a trickle among hundreds of people connects nobody: seats end where the usable rate does.
+        floor = float(profile.get("min_service_mbps", 0.0))
+        if floor > 0:
+            max_users = min(max_users, int(capacity / floor))
         candidate_indices = np.where(reachable & (~self.user_connected))[0]
         served_mask = np.zeros(self.num_users, dtype=bool)
         requested = 0.0
@@ -529,6 +535,19 @@ class MultiModalCommEnv(gym.Env):
         self.broadcast_utilization[broadcast_idx] = max(self.broadcast_utilization[broadcast_idx], utilization)
         return float(new_served) / max(1, self.num_users)
 
+    def _surviving_stations(self) -> List[Dict[str, Any]]:
+        """Public base stations that outlived the event, so residual service always has a place on the map."""
+        mode = next((m for m in self.communication_modes if m in ("5G_700MHz", "5G_600MHz")), None)
+        station = self.scenario.get_base_station_for_mode(mode) if mode else None
+        if station is None:
+            return []
+        return [
+            {"base_station": station.name, "mode": mode, "status": "active", "x": int(np.clip(site["y"] * self.grid_rows, 0, self.grid_rows - 1)),
+             "y": int(np.clip(site["x"] * self.grid_cols, 0, self.grid_cols - 1)), "max_users": site["max_users"], "station_label": "残余宏基站",
+             "device_uid": f"survivor:{index}", "deployment_id": f"survivor:{index}"}
+            for index, site in enumerate(self.scenario.residual_sites or [])
+        ]
+
     def _apply_residual_base_stations(self, specs: List[Dict[str, Any]]) -> None:
         summaries: List[Dict[str, Any]] = []
         for spec in specs:
@@ -549,23 +568,29 @@ class MultiModalCommEnv(gym.Env):
                 or spec.get("downlink_bandwidth_mbps")
                 or base_profile.max_throughput
             )
+            floor = float(mode_profile.get("min_service_mbps", 0.0))
+            if floor > 0:  # calibrated resources: a device record cannot promise more than its mode can carry
+                max_throughput = min(max_throughput, float(mode_profile.get("max_bandwidth", max_throughput)))
+                max_users = min(max_users, int(max_throughput / floor))
             if status == "degraded":
                 coverage_radius *= 0.65
-                max_users = max(1, int(max_users * 0.65))
+                max_users = max(1 if max_users else 0, int(max_users * 0.65))
                 max_throughput *= 0.65
             if status in {"offline", "planned", "unknown"}:
                 covered_users = 0
             else:
                 distances = np.linalg.norm(self.user_positions - location, axis=1)
-                coverage_mask = distances <= coverage_radius
+                coverage_mask = (distances <= coverage_radius) & (~self.user_connected if floor > 0 else True)
                 candidate_idx = np.flatnonzero(coverage_mask)
-                if max_users > 0 and candidate_idx.size > max_users:
+                if (max_users > 0 or floor > 0) and candidate_idx.size > max_users:
                     nearest_idx = candidate_idx[np.argsort(distances[candidate_idx])[:max_users]]
                     coverage_mask = np.zeros_like(self.user_connected, dtype=bool)
                     coverage_mask[nearest_idx] = True
                 covered_users = int(np.count_nonzero(coverage_mask))
             if covered_users > 0:
                 self.user_connected[coverage_mask] = True
+                if floor > 0 and str(mode_name).startswith("5G"):
+                    self.broadcast_served[coverage_mask] = True
             summaries.append(
                 {
                     "device_uid": spec.get("device_uid"),

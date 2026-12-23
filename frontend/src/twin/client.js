@@ -74,8 +74,10 @@ export class TwinClient {
       try {
         const reply = await fetch(`${root}?focus=${encodeURIComponent(this.focus || "UAV-01")}`);
         if (!reply.ok) throw new Error(String(reply.status));
-        const { state, users } = await reply.json();
+        const { state, users, field, depth } = await reply.json();
         this.handlers.status?.("polling");
+        this.handlers.hazard?.(depth);
+        this.handlers.field?.(field);
         this.handlers.users?.(users);
         this.handlers.state?.(state);
       } catch {

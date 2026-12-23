@@ -1,24 +1,25 @@
-/* Rice paper, ink, and the two mineral pigments of blue-green landscape painting.
-   Azurite carries actions and links, malachite means connected, ochre warns, cinnabar is kept for loss. */
+/* Night watch: neutral graphite surfaces, colour only for state.
+   Ice blue marks what can be acted on, green means connected, amber warns, red is kept for loss. */
 :root {
-  color-scheme: light;
-  --paper-0: #e9eeea;
-  --paper-1: #fbfcfa;
-  --paper-2: #f0f4f0;
-  --paper-3: #dce5df;
-  --sheet: rgba(251, 252, 250, .95);
-  --ink-1: #14242a;
-  --ink-2: #43555a;
-  --ink-3: #61727a;
-  --line: rgba(20, 36, 42, .18);
-  --line-soft: rgba(20, 36, 42, .09);
-  --azurite: #1b6280;
-  --azurite-deep: #134b63;
-  --malachite: #20795f;
-  --malachite-fill: #35a183;
-  --ochre: #a35c1c;
-  --ochre-fill: #d39a55;
-  --cinnabar: #bb3728;
+  color-scheme: dark;
+  --paper-0: #0b1013;
+  --paper-1: #12191d;
+  --paper-2: #1a2328;
+  --paper-3: #2a363c;
+  --sheet: rgba(16, 23, 27, .94);
+  --glass: rgba(9, 14, 17, .68);
+  --ink-1: #edf3f1;
+  --ink-2: #aebcbd;
+  --ink-3: #7d8d91;
+  --line: rgba(214, 232, 232, .17);
+  --line-soft: rgba(214, 232, 232, .085);
+  --azurite: #6cc6ee;
+  --azurite-deep: #9bdaf5;
+  --malachite: #4fd6a2;
+  --malachite-fill: #2fae82;
+  --ochre: #f0b65e;
+  --ochre-fill: #d0953c;
+  --cinnabar: #ff705a;
 
   /* names used by the operation pages */
   --bg-0: var(--paper-0);
@@ -30,23 +31,24 @@
   --text-2: var(--ink-2);
   --text-3: var(--ink-3);
   --accent: var(--azurite);
-  --accent-ink: #ffffff;
-  --accent-soft: rgba(27, 98, 128, .1);
-  --accent-line: rgba(27, 98, 128, .55);
+  --accent-ink: #05202d;
+  --accent-soft: rgba(108, 198, 238, .13);
+  --accent-line: rgba(108, 198, 238, .55);
   --ok: var(--malachite);
-  --ok-soft: rgba(53, 161, 131, .15);
-  --ok-line: rgba(32, 121, 95, .45);
-  --info: #4c6f97;
-  --info-soft: rgba(76, 111, 151, .14);
-  --info-line: rgba(76, 111, 151, .45);
+  --ok-soft: rgba(79, 214, 162, .14);
+  --ok-line: rgba(79, 214, 162, .45);
+  --info: #93b4dd;
+  --info-soft: rgba(147, 180, 221, .15);
+  --info-line: rgba(147, 180, 221, .45);
   --warn: var(--ochre);
-  --warn-soft: rgba(211, 154, 85, .2);
-  --warn-line: rgba(163, 92, 28, .45);
+  --warn-soft: rgba(240, 182, 94, .16);
+  --warn-line: rgba(240, 182, 94, .45);
   --bad: var(--cinnabar);
-  --bad-soft: rgba(187, 55, 40, .11);
-  --bad-line: rgba(187, 55, 40, .45);
+  --bad-soft: rgba(255, 112, 90, .15);
+  --bad-line: rgba(255, 112, 90, .5);
 
   --figures: "Barlow Semi Condensed", "Bahnschrift", "DIN Alternate", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --nav: 52px;
   font-family: "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
   line-height: 1.5;
   color: var(--ink-1);
@@ -60,15 +62,16 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
+option { background: var(--paper-1); color: var(--ink-1); }
 :disabled { cursor: not-allowed; }
 :where(button, a, input, select, textarea, canvas, [tabindex]):focus-visible { outline: 2px solid var(--azurite); outline-offset: 2px; }
-::selection { background: rgba(27, 98, 128, .2); }
-* { scrollbar-color: #b3c2bb transparent; scrollbar-width: thin; }
+::selection { background: rgba(108, 198, 238, .3); }
+* { scrollbar-color: #46555b transparent; scrollbar-width: thin; }
 .num { font-family: var(--figures); font-variant-numeric: tabular-nums; }
 
-/* Map tiles are brought close to the paper tone so that markers stay the strongest colour. */
-.leaflet-tile-pane { filter: saturate(.35) contrast(.82) brightness(1.24); }
-.leaflet-container { background: var(--paper-3); }
+/* Map tiles are dimmed so that markers stay the brightest thing on the map. */
+.leaflet-tile-pane { filter: saturate(.55) brightness(.62) contrast(1.06); }
+.leaflet-container { background: var(--paper-2); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

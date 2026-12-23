@@ -1,9 +1,9 @@
 import { computed, reactive, ref, shallowRef } from "vue";
 import { TwinClient } from "./client.js";
-import { unpackField, unpackUsers } from "./scene3d.js";
+import { unpackDepth, unpackField, unpackUsers } from "./scene3d.js";
 
 export const LINK_LABEL = { mesh: "Mesh", fiber: "光缆", geo: "静止卫星", leo: "低轨卫星", hf: "短波" };
-export const PHASES = { normal: "灾前", damaged: "损毁", deploying: "部署", recovery: "恢复" };
+export const PHASES = { normal: "灾前", damaged: "灾害演进", deploying: "应急部署", recovery: "恢复" };
 export const STATUS_LABEL = { standby: "待命", transit: "机动中", active: "工作中", returning: "返航中", landed: "已降落", offline: "离线" };
 
 export const clock = (seconds) => {
@@ -29,7 +29,7 @@ export function useTwin() {
   const status = ref("connecting");
   const selected = ref(null);
   const notice = reactive({ text: "", tone: "info", stamp: 0 });
-  const listeners = { scene: [], state: [], users: [], field: [] };
+  const listeners = { scene: [], state: [], users: [], field: [], depth: [] };
   let client = null;
   let frames = [];
   let latest = {};
@@ -69,13 +69,12 @@ export function useTwin() {
         series.value = message.history;
         lanes.value = message.lanes;
         log.value = message.log;
-        latest = { users: unpackUsers(message.users), field: unpackField(message.field) };
+        latest = { users: unpackUsers(message.users), field: unpackField(message.field), depth: unpackDepth(message.depth) };
         tell("scene", message);
-        tell("field", latest.field, true);
-        tell("users", latest.users);
       },
       state: (message) => {
         if (message.t < now.value - 1) { // the rehearsal started over
+          log.value = message.log.length ? [] : log.value.slice(-1);
           series.value = [];
           lanes.value = {};
           frames = [];
@@ -106,6 +105,10 @@ export function useTwin() {
         latest = { ...latest, field: unpackField(message) };
         if (cursor.value === null) tell("field", latest.field, false);
       },
+      hazard: (message) => {
+        latest = { ...latest, depth: unpackDepth(message) };
+        if (cursor.value === null) tell("depth", latest.depth, false);
+      },
       sample: ({ row }) => { series.value = [...series.value, row].slice(-1800); },
     });
     if (selected.value) client.setFocus(selected.value);
@@ -117,6 +120,7 @@ export function useTwin() {
       cursor.value = null;
       if (latest.users) tell("users", latest.users);
       if (latest.field) tell("field", latest.field, true);
+      if (latest.depth) tell("depth", latest.depth, true);
       return;
     }
     let k = frames.length - 1;
@@ -127,6 +131,14 @@ export function useTwin() {
     tell("state", frame.state);
     if (frame.users) tell("users", frame.users);
     if (frame.field) tell("field", frame.field, true);
+    if (frame.depth) tell("depth", frame.depth, true);
+  };
+  /** Everything the engine last said, for a picture that has just been built. */
+  const replay = () => {
+    if (latest.depth) tell("depth", latest.depth, true);
+    if (latest.field) tell("field", latest.field, true);
+    if (latest.users) tell("users", latest.users);
+    if (state.value) tell("state", state.value);
   };
 
   const select = (id) => {
@@ -154,5 +166,5 @@ export function useTwin() {
   const nameOf = (id) => names.value[id] || id;
   const oldest = () => frames[0]?.t ?? now.value;
   const close = () => client?.close();
-  return { scene, state, series, lanes, log, now, cursor, status, selected, notice, device, focus, nameOf, connect, seek, select, command, ask, drive, say, on, close, oldest };
+  return { scene, state, series, lanes, log, now, cursor, status, selected, notice, device, focus, nameOf, connect, seek, select, replay, command, ask, drive, say, on, close, oldest };
 }

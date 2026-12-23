@@ -1,0 +1,342 @@
+{
+ "generated": "2026-12-23",
+ "engine": "linksim/1.0",
+ "by": "python -m linksim.resources",
+ "area_m": 3000,
+ "min_service_mbps": 0.064,
+ "note": "半径为等效服务半径；容量取接入与回传的较小值；短波按 3 kHz 单音数传最高档 9.6 kbps。",
+ "sites": {
+  "typhoon": {
+   "5G_600MHz": {
+    "radius_m": 1929.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 150.2,
+    "max_users": 360
+   },
+   "5G_700MHz": {
+    "radius_m": 1770.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 221.3,
+    "max_users": 400
+   },
+   "Mesh_UAV": {
+    "radius_m": 903.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 143.8,
+    "max_users": 220
+   },
+   "WiFi6": {
+    "radius_m": 57.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 461.1,
+    "max_users": 90
+   },
+   "Satellite_Ka": {
+    "radius_m": 51.0,
+    "capacity_mbps": 60.0,
+    "access_mbps": 479.5,
+    "max_users": 90
+   },
+   "Satellite_Ku": {
+    "radius_m": 51.0,
+    "capacity_mbps": 118.4,
+    "access_mbps": 479.5,
+    "max_users": 90
+   },
+   "5G_mmWave": {
+    "radius_m": 72.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 1066.0,
+    "max_users": 90
+   },
+   "Shortwave_HF": {
+    "radius_m": 3000.0,
+    "capacity_mbps": 0.0096,
+    "access_mbps": 0.0096,
+    "max_users": 220
+   }
+  },
+  "flood": {
+   "5G_600MHz": {
+    "radius_m": 2143.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 136.0,
+    "max_users": 360
+   },
+   "5G_700MHz": {
+    "radius_m": 1932.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 201.3,
+    "max_users": 400
+   },
+   "Mesh_UAV": {
+    "radius_m": 952.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 141.6,
+    "max_users": 220
+   },
+   "WiFi6": {
+    "radius_m": 49.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 462.3,
+    "max_users": 90
+   },
+   "Satellite_Ka": {
+    "radius_m": 49.0,
+    "capacity_mbps": 60.0,
+    "access_mbps": 460.5,
+    "max_users": 90
+   },
+   "Satellite_Ku": {
+    "radius_m": 49.0,
+    "capacity_mbps": 118.4,
+    "access_mbps": 460.5,
+    "max_users": 90
+   },
+   "5G_mmWave": {
+    "radius_m": 61.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 1135.4,
+    "max_users": 90
+   },
+   "Shortwave_HF": {
+    "radius_m": 3000.0,
+    "capacity_mbps": 0.0096,
+    "access_mbps": 0.0096,
+    "max_users": 220
+   }
+  },
+  "earthquake": {
+   "5G_600MHz": {
+    "radius_m": 1878.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 186.9,
+    "max_users": 360
+   },
+   "5G_700MHz": {
+    "radius_m": 1702.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 273.8,
+    "max_users": 400
+   },
+   "Mesh_UAV": {
+    "radius_m": 899.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 169.0,
+    "max_users": 220
+   },
+   "WiFi6": {
+    "radius_m": 87.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 420.0,
+    "max_users": 90
+   },
+   "Satellite_Ka": {
+    "radius_m": 81.0,
+    "capacity_mbps": 60.0,
+    "access_mbps": 419.0,
+    "max_users": 90
+   },
+   "Satellite_Ku": {
+    "radius_m": 81.0,
+    "capacity_mbps": 118.4,
+    "access_mbps": 419.0,
+    "max_users": 90
+   },
+   "5G_mmWave": {
+    "radius_m": 107.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 1041.9,
+    "max_users": 90
+   },
+   "Shortwave_HF": {
+    "radius_m": 3000.0,
+    "capacity_mbps": 0.0096,
+    "access_mbps": 0.0096,
+    "max_users": 220
+   }
+  },
+  "rainstorm": {
+   "5G_600MHz": {
+    "radius_m": 2060.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 139.5,
+    "max_users": 360
+   },
+   "5G_700MHz": {
+    "radius_m": 1877.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 206.5,
+    "max_users": 400
+   },
+   "Mesh_UAV": {
+    "radius_m": 982.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 148.6,
+    "max_users": 220
+   },
+   "WiFi6": {
+    "radius_m": 51.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 436.9,
+    "max_users": 90
+   },
+   "Satellite_Ka": {
+    "radius_m": 47.0,
+    "capacity_mbps": 44.4,
+    "access_mbps": 457.9,
+    "max_users": 90
+   },
+   "Satellite_Ku": {
+    "radius_m": 47.0,
+    "capacity_mbps": 118.4,
+    "access_mbps": 457.9,
+    "max_users": 90
+   },
+   "5G_mmWave": {
+    "radius_m": 66.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 1045.1,
+    "max_users": 90
+   },
+   "Shortwave_HF": {
+    "radius_m": 3000.0,
+    "capacity_mbps": 0.0096,
+    "access_mbps": 0.0096,
+    "max_users": 220
+   }
+  },
+  "debris_flow": {
+   "5G_600MHz": {
+    "radius_m": 2000.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 171.9,
+    "max_users": 360
+   },
+   "5G_700MHz": {
+    "radius_m": 1904.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 252.7,
+    "max_users": 400
+   },
+   "Mesh_UAV": {
+    "radius_m": 1354.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 177.0,
+    "max_users": 220
+   },
+   "WiFi6": {
+    "radius_m": 102.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 429.0,
+    "max_users": 90
+   },
+   "Satellite_Ka": {
+    "radius_m": 99.0,
+    "capacity_mbps": 60.0,
+    "access_mbps": 425.9,
+    "max_users": 90
+   },
+   "Satellite_Ku": {
+    "radius_m": 99.0,
+    "capacity_mbps": 118.4,
+    "access_mbps": 425.9,
+    "max_users": 90
+   },
+   "5G_mmWave": {
+    "radius_m": 137.0,
+    "capacity_mbps": 97.2,
+    "access_mbps": 949.3,
+    "max_users": 90
+   },
+   "Shortwave_HF": {
+    "radius_m": 3000.0,
+    "capacity_mbps": 0.0096,
+    "access_mbps": 0.0096,
+    "max_users": 220
+   }
+  }
+ },
+ "residual": {
+  "typhoon": [
+   {
+    "x": 0.5278,
+    "y": 0.7745,
+    "max_users": 268
+   },
+   {
+    "x": 0.4533,
+    "y": 0.8647,
+    "max_users": 268
+   },
+   {
+    "x": 0.192,
+    "y": 0.6037,
+    "max_users": 268
+   }
+  ],
+  "flood": [
+   {
+    "x": 0.2263,
+    "y": 0.4574,
+    "max_users": 268
+   },
+   {
+    "x": 0.593,
+    "y": 0.3879,
+    "max_users": 268
+   },
+   {
+    "x": 0.8423,
+    "y": 0.5475,
+    "max_users": 268
+   },
+   {
+    "x": 0.1815,
+    "y": 0.6848,
+    "max_users": 268
+   }
+  ],
+  "earthquake": [
+   {
+    "x": 0.3775,
+    "y": 0.5879,
+    "max_users": 469
+   }
+  ],
+  "rainstorm": [
+   {
+    "x": 0.6237,
+    "y": 0.5052,
+    "max_users": 260
+   },
+   {
+    "x": 0.4567,
+    "y": 0.7826,
+    "max_users": 260
+   },
+   {
+    "x": 0.8559,
+    "y": 0.1525,
+    "max_users": 260
+   },
+   {
+    "x": 0.8099,
+    "y": 0.5097,
+    "max_users": 260
+   },
+   {
+    "x": 0.1787,
+    "y": 0.5461,
+    "max_users": 260
+   }
+  ],
+  "debris_flow": [
+   {
+    "x": 0.6142,
+    "y": 0.8236,
+    "max_users": 469
+   }
+  ]
+ }
+}

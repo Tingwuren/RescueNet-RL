@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-23 00:13:55",
+ "generated": "2026-12-23 11:00:48",
  "engine": "linksim/1.0",
  "kernel": "6.8.12-9-pve",
  "rows": [
@@ -15,8 +15,8 @@
     "loss": 0.00027070885340697804
    },
    "kernel": {
-    "goodput": 11.476813724600614,
-    "loaded_rtt": 114.135,
+    "goodput": 11.4768154047112,
+    "loaded_rtt": 113.15,
     "transport": "TCP cubic",
     "rtt": 31.1,
     "rtt_p95": 31.1,
@@ -24,7 +24,8 @@
     "pings": 150
    },
    "ns3": {
-    "goodput": 11.566965
+    "goodput": 11.566,
+    "runs": 1
    },
    "metrics": {
     "goodput_percent": 0.0,
@@ -65,38 +66,39 @@
     "loss": 0.0017535367035913694
    },
    "kernel": {
-    "goodput": 29.180705536581975,
-    "loaded_rtt": 18.915,
+    "goodput": 29.237451278404937,
+    "loaded_rtt": 19.014,
     "transport": "TCP cubic",
-    "rtt": 7.08,
-    "rtt_p95": 7.09,
-    "loss": 0.001810774105930335,
-    "pings": 150
+    "rtt": 7.07,
+    "rtt_p95": 7.08,
+    "loss": 0.0016598762637693998,
+    "pings": 148
    },
    "ns3": {
-    "goodput": 29.160335
+    "goodput": 28.594,
+    "runs": 1
    },
    "metrics": {
-    "goodput_percent": 0.22,
-    "rtt_p50_percent": -0.41,
-    "loss_points": -0.006
+    "goodput_percent": 0.02,
+    "rtt_p50_percent": -0.26,
+    "loss_points": 0.009
    },
    "checks": [
     {
      "metric": "goodput_percent",
-     "value": 0.22,
+     "value": 0.02,
      "limit": 10.0,
      "passed": true
     },
     {
      "metric": "rtt_p50_percent",
-     "value": -0.41,
+     "value": -0.26,
      "limit": 10.0,
      "passed": true
     },
     {
      "metric": "loss_points",
-     "value": -0.006,
+     "value": 0.009,
      "limit": 1.0,
      "passed": true
     }
@@ -115,21 +117,22 @@
     "loss": 0.00020003543010936188
    },
    "kernel": {
-    "goodput": 12.739050715957228,
-    "loaded_rtt": 77.1,
+    "goodput": 12.7392857335903,
+    "loaded_rtt": 104.7075,
     "transport": "TCP cubic",
     "rtt": 22.0,
     "rtt_p95": 22.0,
-    "loss": 0.0003463803255975284,
+    "loss": 0.0,
     "pings": 150
    },
    "ns3": {
-    "goodput": 12.840523
+    "goodput": 12.8394,
+    "runs": 1
    },
    "metrics": {
     "goodput_percent": 0.0,
     "rtt_p50_percent": -0.15,
-    "loss_points": -0.015
+    "loss_points": 0.02
    },
    "checks": [
     {
@@ -146,7 +149,7 @@
     },
     {
      "metric": "loss_points",
-     "value": -0.015,
+     "value": 0.02,
      "limit": 1.0,
      "passed": true
     }
@@ -165,26 +168,39 @@
     "loss": 0.0002005492180202115
    },
    "kernel": {
-    "goodput": 9.485353246112606,
-    "loaded_rtt": 712.1324999999999,
+    "goodput": 9.87657842852754,
+    "loaded_rtt": 1595.0565,
     "transport": "TCP cubic",
     "rtt": 557.0,
-    "rtt_p95": 715.0499999999992,
-    "loss": 0.0,
-    "pings": 150
+    "rtt_p95": 733.1749999999992,
+    "loss": 0.0002218278615794267,
+    "pings": 150,
+    "runs": 8,
+    "goodput_runs": [
+     9.947,
+     9.815,
+     9.228,
+     9.859,
+     9.947,
+     10.325,
+     9.946,
+     9.947
+    ],
+    "standard_error": 0.107
    },
    "ns3": {
-    "goodput": 8.913123
+    "goodput": 7.587,
+    "runs": 8
    },
    "metrics": {
-    "goodput_percent": -11.56,
+    "goodput_percent": -15.07,
     "rtt_p50_percent": -0.08,
-    "loss_points": 0.02
+    "loss_points": -0.002
    },
    "checks": [
     {
      "metric": "goodput_percent",
-     "value": -11.56,
+     "value": -15.07,
      "limit": 10.0,
      "passed": false
     },
@@ -196,7 +212,7 @@
     },
     {
      "metric": "loss_points",
-     "value": 0.02,
+     "value": -0.002,
      "limit": 1.0,
      "passed": true
     }
@@ -215,25 +231,26 @@
     "loss": 0.02
    },
    "kernel": {
-    "goodput": 0.007692344509935184,
+    "goodput": 0.007723241911633748,
     "transport": "UDP 200 B",
     "rtt": 1003.0,
     "rtt_p95": 1412.4999999999993,
-    "loss": 0.030000000000000027,
+    "loss": 0.020000000000000018,
     "pings": 12
    },
    "ns3": {
-    "goodput": 0.008159
+    "goodput": 0.0082,
+    "runs": 1
    },
    "metrics": {
-    "goodput_percent": 1.08,
+    "goodput_percent": 0.67,
     "rtt_p50_percent": 0.03,
-    "loss_points": -1.0
+    "loss_points": -0.0
    },
    "checks": [
     {
      "metric": "goodput_percent",
-     "value": 1.08,
+     "value": 0.67,
      "limit": 10.0,
      "passed": true
     },
@@ -245,7 +262,7 @@
     },
     {
      "metric": "loss_points",
-     "value": -1.0,
+     "value": -0.0,
      "limit": 1.0,
      "passed": true
     }
@@ -253,5 +270,6 @@
    "passed": true
   }
  ],
- "passed": false
+ "passed": false,
+ "history": []
 }

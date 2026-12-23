@@ -1,0 +1,329 @@
+{
+ "generated": "2026-12-23 10:52:41",
+ "limit_points": 10.0,
+ "summary": {
+  "legacy": {
+   "mean_gap_points": 46.3,
+   "worst_gap_points": 85.1,
+   "mean_physical": 0.537,
+   "runs": 10
+  },
+  "measured": {
+   "mean_gap_points": 3.7,
+   "worst_gap_points": 16.9,
+   "mean_physical": 0.963,
+   "runs": 10
+  }
+ },
+ "useful_coverage": 0.8,
+ "passed": true,
+ "rows": [
+  {
+   "profile": "legacy",
+   "logic": "policy_scheduling",
+   "scenario": "typhoon_residual",
+   "claimed": 1.0,
+   "physical": 0.5067,
+   "stations": {
+    "Shortwave_HF": 9,
+    "5G_700MHz": 4,
+    "WiFi6": 2,
+    "Satellite_Ka": 1
+   },
+   "label": "台风",
+   "logic_label": "策略调度",
+   "gap_points": 49.3
+  },
+  {
+   "profile": "legacy",
+   "logic": "policy_scheduling",
+   "scenario": "flood_no_residual",
+   "claimed": 0.9992,
+   "physical": 0.2812,
+   "stations": {
+    "Shortwave_HF": 9,
+    "5G_700MHz": 2,
+    "Mesh_UAV": 1
+   },
+   "label": "洪水",
+   "logic_label": "策略调度",
+   "gap_points": 71.8
+  },
+  {
+   "profile": "legacy",
+   "logic": "policy_scheduling",
+   "scenario": "earthquake_residual",
+   "claimed": 1.0,
+   "physical": 0.786,
+   "stations": {
+    "5G_600MHz": 6,
+    "Satellite_Ku": 1,
+    "5G_mmWave": 3,
+    "Shortwave_HF": 9,
+    "WiFi6": 1
+   },
+   "label": "地震",
+   "logic_label": "策略调度",
+   "gap_points": 21.4
+  },
+  {
+   "profile": "legacy",
+   "logic": "policy_scheduling",
+   "scenario": "rainstorm_urban_waterlogging",
+   "claimed": 0.9993,
+   "physical": 0.8,
+   "stations": {
+    "5G_600MHz": 3,
+    "WiFi6": 2,
+    "Satellite_Ka": 2,
+    "Shortwave_HF": 8,
+    "5G_700MHz": 5
+   },
+   "label": "暴雨",
+   "logic_label": "策略调度",
+   "gap_points": 19.9
+  },
+  {
+   "profile": "legacy",
+   "logic": "policy_scheduling",
+   "scenario": "debris_flow_mountain",
+   "claimed": 0.9992,
+   "physical": 0.3045,
+   "stations": {
+    "Shortwave_HF": 9,
+    "5G_700MHz": 2,
+    "WiFi6": 1,
+    "Mesh_UAV": 1
+   },
+   "label": "泥石流",
+   "logic_label": "策略调度",
+   "gap_points": 69.5
+  },
+  {
+   "profile": "legacy",
+   "logic": "random_optimization",
+   "scenario": "typhoon_residual",
+   "claimed": 1.0,
+   "physical": 0.7173,
+   "stations": {
+    "Shortwave_HF": 14,
+    "5G_700MHz": 3,
+    "5G_600MHz": 3,
+    "Satellite_Ka": 3
+   },
+   "label": "台风",
+   "logic_label": "随机优化",
+   "gap_points": 28.3
+  },
+  {
+   "profile": "legacy",
+   "logic": "random_optimization",
+   "scenario": "flood_no_residual",
+   "claimed": 1.0,
+   "physical": 0.2375,
+   "stations": {
+    "Shortwave_HF": 10,
+    "5G_700MHz": 2,
+    "WiFi6": 1
+   },
+   "label": "洪水",
+   "logic_label": "随机优化",
+   "gap_points": 76.2
+  },
+  {
+   "profile": "legacy",
+   "logic": "random_optimization",
+   "scenario": "earthquake_residual",
+   "claimed": 0.9993,
+   "physical": 0.6404,
+   "stations": {
+    "5G_600MHz": 3,
+    "Satellite_Ku": 3,
+    "5G_mmWave": 2,
+    "Shortwave_HF": 8,
+    "WiFi6": 2
+   },
+   "label": "地震",
+   "logic_label": "随机优化",
+   "gap_points": 35.9
+  },
+  {
+   "profile": "legacy",
+   "logic": "random_optimization",
+   "scenario": "rainstorm_urban_waterlogging",
+   "claimed": 1.0,
+   "physical": 0.9444,
+   "stations": {
+    "5G_600MHz": 2,
+    "WiFi6": 3,
+    "Satellite_Ka": 2,
+    "Shortwave_HF": 11,
+    "5G_700MHz": 8
+   },
+   "label": "暴雨",
+   "logic_label": "随机优化",
+   "gap_points": 5.6
+  },
+  {
+   "profile": "legacy",
+   "logic": "random_optimization",
+   "scenario": "debris_flow_mountain",
+   "claimed": 0.9992,
+   "physical": 0.1477,
+   "stations": {
+    "Shortwave_HF": 9,
+    "5G_700MHz": 1,
+    "Satellite_Ka": 1
+   },
+   "label": "泥石流",
+   "logic_label": "随机优化",
+   "gap_points": 85.1
+  },
+  {
+   "profile": "measured",
+   "logic": "policy_scheduling",
+   "scenario": "typhoon_residual",
+   "claimed": 1.0,
+   "physical": 0.9313,
+   "stations": {
+    "5G_600MHz": 3,
+    "5G_700MHz": 2
+   },
+   "label": "台风",
+   "logic_label": "策略调度",
+   "gap_points": 6.9
+  },
+  {
+   "profile": "measured",
+   "logic": "policy_scheduling",
+   "scenario": "flood_no_residual",
+   "claimed": 1.0,
+   "physical": 1.0,
+   "stations": {
+    "Mesh_UAV": 3,
+    "5G_700MHz": 3
+   },
+   "label": "洪水",
+   "logic_label": "策略调度",
+   "gap_points": 0.0
+  },
+  {
+   "profile": "measured",
+   "logic": "policy_scheduling",
+   "scenario": "earthquake_residual",
+   "claimed": 0.9993,
+   "physical": 0.9956,
+   "stations": {
+    "5G_600MHz": 5,
+    "Satellite_Ku": 1,
+    "5G_mmWave": 1
+   },
+   "label": "地震",
+   "logic_label": "策略调度",
+   "gap_points": 0.4
+  },
+  {
+   "profile": "measured",
+   "logic": "policy_scheduling",
+   "scenario": "rainstorm_urban_waterlogging",
+   "claimed": 1.0,
+   "physical": 0.9986,
+   "stations": {
+    "5G_600MHz": 1,
+    "WiFi6": 1,
+    "Satellite_Ka": 1,
+    "5G_700MHz": 3
+   },
+   "label": "暴雨",
+   "logic_label": "策略调度",
+   "gap_points": 0.1
+  },
+  {
+   "profile": "measured",
+   "logic": "policy_scheduling",
+   "scenario": "debris_flow_mountain",
+   "claimed": 0.9992,
+   "physical": 0.928,
+   "stations": {
+    "Mesh_UAV": 1,
+    "5G_700MHz": 3
+   },
+   "label": "泥石流",
+   "logic_label": "策略调度",
+   "gap_points": 7.1
+  },
+  {
+   "profile": "measured",
+   "logic": "random_optimization",
+   "scenario": "typhoon_residual",
+   "claimed": 1.0,
+   "physical": 0.8313,
+   "stations": {
+    "5G_600MHz": 5
+   },
+   "label": "台风",
+   "logic_label": "随机优化",
+   "gap_points": 16.9
+  },
+  {
+   "profile": "measured",
+   "logic": "random_optimization",
+   "scenario": "flood_no_residual",
+   "claimed": 0.9992,
+   "physical": 1.0,
+   "stations": {
+    "Mesh_UAV": 2,
+    "5G_700MHz": 3
+   },
+   "label": "洪水",
+   "logic_label": "随机优化",
+   "gap_points": -0.1
+  },
+  {
+   "profile": "measured",
+   "logic": "random_optimization",
+   "scenario": "earthquake_residual",
+   "claimed": 1.0,
+   "physical": 1.0,
+   "stations": {
+    "5G_600MHz": 6,
+    "Satellite_Ku": 1,
+    "5G_mmWave": 1
+   },
+   "label": "地震",
+   "logic_label": "随机优化",
+   "gap_points": 0.0
+  },
+  {
+   "profile": "measured",
+   "logic": "random_optimization",
+   "scenario": "rainstorm_urban_waterlogging",
+   "claimed": 1.0,
+   "physical": 1.0,
+   "stations": {
+    "5G_600MHz": 2,
+    "WiFi6": 1,
+    "Satellite_Ka": 1,
+    "5G_700MHz": 2
+   },
+   "label": "暴雨",
+   "logic_label": "随机优化",
+   "gap_points": 0.0
+  },
+  {
+   "profile": "measured",
+   "logic": "random_optimization",
+   "scenario": "debris_flow_mountain",
+   "claimed": 1.0,
+   "physical": 0.9432,
+   "stations": {
+    "Mesh_UAV": 1,
+    "5G_700MHz": 4,
+    "WiFi6": 1
+   },
+   "label": "泥石流",
+   "logic_label": "随机优化",
+   "gap_points": 5.7
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 <template>
   <div class="shell">
-    <AppRail :route="route" />
-    <main ref="main" class="shell__main">
+    <AppNav :route="route" :over="route === 'command'" />
+    <main ref="main" class="shell__main" :class="{ full: route === 'command' }">
       <KeepAlive v-if="view.native"><component :is="view.component" :key="route" /></KeepAlive>
       <!-- Operation pages are laid out for a 1920 px canvas and scaled as one piece, so text keeps its proportions. -->
       <div v-else class="shell__stage" :style="stage"><KeepAlive><component :is="view.component" /></KeepAlive></div>
@@ -11,7 +11,7 @@
 
 <script setup>
 import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted, ref } from "vue";
-import AppRail from "./AppRail.vue";
+import AppNav from "./AppNav.vue";
 
 const Loading = { render: () => h("p", { class: "shell__note", role: "status" }, "正在加载页面") };
 const Failed = { render: () => h("p", { class: "shell__note", role: "alert" }, "页面加载失败，请刷新后重试") };
@@ -35,7 +35,7 @@ const parse = () => {
 const route = ref(parse());
 const view = computed(() => VIEWS[route.value]);
 const main = ref(null);
-const area = ref({ width: 1836, height: 1080 });
+const area = ref({ width: 1920, height: 1028 });
 const stage = computed(() => {
   const scale = area.value.width / 1920;
   return { height: `${area.value.height / scale}px`, transform: `scale(${scale})` };
@@ -54,9 +54,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style>
-.shell { display: grid; grid-template-columns: auto minmax(0, 1fr); width: 100%; height: 100%; }
-.shell__main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.shell { position: relative; width: 100%; height: 100%; }
+.shell__main { position: absolute; inset: var(--nav) 0 0; overflow: hidden; }
+.shell__main.full { top: 0; }
 .shell__stage { position: absolute; left: 0; top: 0; width: 1920px; overflow: auto; transform-origin: 0 0; background: var(--paper-0); }
 .shell__note { padding: 60px; color: var(--ink-2); text-align: center; }
-@media (max-width: 900px) { .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .shell > nav { order: 2; } }
 </style>

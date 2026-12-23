@@ -53,9 +53,14 @@ class ResourceController:
                 bw, available = snapshots[name]
                 capacity = min(bw * available, hardware.max_throughput if hardware else bw)
                 cost = hardware.device_cost if hardware else 1.
+                # Seats end where the usable rate does, exactly as the environment admits people.
+                floor = float(profile.get("min_service_mbps", 0.))
+                seats = hardware.max_users if hardware else len(ids)
+                if floor > 0:
+                    seats = min(seats, int(capacity / floor))
                 # Demand first scheduling; sampled optimization uses stochastic population.
                 utilization = min(1., demand / capacity) if capacity > 0 else 0.
-                score_by_pair[pair] = (min(capacity, demand) + min(len(ids), hardware.max_users if hardware else len(ids))) / max(.1, cost) * utilization ** 2
+                score_by_pair[pair] = (min(capacity, demand) + min(len(ids), seats)) / max(.1, cost) * utilization ** 2 if seats else 0.
             score = score_by_pair[pair]
             # Broadcast recovery remains an independent part of the decision.
             if (site, broadcast) not in audience_by_pair:

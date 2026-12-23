@@ -24,11 +24,14 @@ DEFAULTS = {
     "cellular": {"offset_db": 0.0, "slope_db": 0.0, "sigma_db": 4.0},
     # SE = alpha * log2(1 + 10^((SINR + gain)/10)), 3GPP TR 36.942 Annex A
     "adaptation": {"alpha": 0.6, "gain_db": 0.0, "sigma_se": 0.5},
-    # RTT = base + U(0, sr_period) + HARQ
-    "cellular_rtt": {"base_ms": 8.0, "sr_period_ms": 20.0, "harq_probability": 0.1, "harq_ms": 8.0},
+    # RTT = base + U(0, sr_period) + HARQ; during a stall packets wait in the buffer until the link returns
+    "cellular_rtt": {"base_ms": 8.0, "sr_period_ms": 20.0, "harq_probability": 0.1, "harq_ms": 8.0, "stall_share": 0.0, "stall_ms": 500.0},
     "wifi": {"p1m_dbm": -20.0, "exponent": 2.0, "sigma_db": 4.0},
     # RTT = propagation + fixed + queueing, plus a detour when the gateway is remote (inter-satellite links)
     "leo_rtt": {"fixed_ms": 6.0, "queue_ms": 6.0, "remote_fraction": 0.1, "remote_ms": 30.0},
+    # rate = median * (SE / SE at 20 dB)^sensitivity * Weibull spread, zero during outages
+    "cellular_rate": {"median_mbps": 60.0, "sensitivity": 1.0, "shape": 2.5, "outage_share": 0.0},
+    "leo_rate": {"median_mbps": 150.0, "sensitivity": 0.0, "shape": 3.0, "outage_share": 0.0},
     "hf": {"constant_db": -20.0, "fof2_scale": 12.0, "tau_day_h": 0.5, "tau_night_h": 5.0, "fof2_floor": 4.0,
            "scatter_db": -57.0, "absorption_scale": 0.5, "sigma_db": 8.0},
 }
@@ -74,10 +77,51 @@ def spectral_efficiency(sinr_db, params=None):
     return np.where(np.asarray(sinr_db, float) < -8.0, 0.0, np.minimum(se, SE_MAX))
 
 
-def cellular_rtt(rng, size, params=None):
+def _ordered(values, weights):
+    """Support points and cumulative probability of a weighted mixture: the exact distribution, no random draws."""
+    order = np.argsort(values, kind="stable")
+    total = np.cumsum(weights[order])
+    return values[order], (total - weights[order] / 2) / total[-1]
+
+
+_EVEN = (np.arange(240) + 0.5) / 240
+
+
+def cellular_rtt_law(params=None):
+    """Distribution of the round trip.  Smooth in every parameter, so it can be fitted by gradient steps."""
     p = _params("cellular_rtt", params)
-    retransmissions = rng.geometric(1 - min(p["harq_probability"], 0.9), size) - 1
-    return p["base_ms"] + rng.uniform(0, p["sr_period_ms"], size) + retransmissions * p["harq_ms"]
+    again, stall = min(p["harq_probability"], 0.9), p["stall_share"]
+    chance = again ** np.arange(8) * (1 - again)
+    chance[-1] = again**7
+    served = p["base_ms"] + p["sr_period_ms"] * _EVEN[None] + p["harq_ms"] * np.arange(8)[:, None]
+    stalled = p["base_ms"] - p["stall_ms"] * np.log(1 - _EVEN)
+    return _ordered(np.r_[served.ravel(), stalled], np.r_[np.repeat((1 - stall) * chance, len(_EVEN)), np.full(len(_EVEN), stall)] / len(_EVEN))
+
+
+def _draw(law, rng, size):
+    return np.interp(rng.random(size), law[1], law[0])
+
+
+def cellular_rtt(rng, size, params=None):
+    return _draw(cellular_rtt_law(params), rng, size)
+
+
+# -- throughput of one saturated terminal in a shared network --------------------
+
+def _rate(group, uniform, sinr_db, params):
+    """Mbit/s.  ``uniform`` in (0, 1) picks the luck of the moment, so the same call gives medians and random draws."""
+    p = _params(group, params)
+    quality = 1.0 if sinr_db is None else np.maximum(spectral_efficiency(sinr_db), 0.05) / spectral_efficiency(20.0)
+    spread = np.maximum((np.asarray(uniform, float) - p["outage_share"]) / max(1 - p["outage_share"], 1e-6), 0.0)
+    return p["median_mbps"] * quality ** p["sensitivity"] * (-np.log(np.maximum(1 - spread, 1e-9)) / np.log(2)) ** (1 / p["shape"])
+
+
+def cellular_rate(uniform, sinr_db, params=None):
+    return _rate("cellular_rate", uniform, sinr_db, params)
+
+
+def leo_rate(uniform, params=None):
+    return _rate("leo_rate", uniform, None, params)
 
 
 # -- Wi-Fi ------------------------------------------------------------------
@@ -99,13 +143,27 @@ def wifi_path_loss(distance_m, fc, los=True, params=None):
 
 # -- LEO satellite ----------------------------------------------------------
 
-def leo_rtt(rng, size, params=None, altitude_km=550.0, min_elevation=25.0):
-    p = _params("leo_rtt", params)
+@lru_cache(maxsize=4)
+def _leo_paths(altitude_km, min_elevation, n=3000):
+    """Even cover of the four independent influences: both slant ranges, the queue, the length of a detour."""
+    grid = (np.outer(np.arange(1, n + 1), 1 / np.array([1.16730398, 1.36257992, 1.59053627, 1.85662980])) + 0.5) % 1  # additive recurrence
+    low = np.sin(np.radians(min_elevation))
     # satellites are uniform over the visible cap, so low elevations are more likely
-    up, down = (np.degrees(np.arcsin(rng.uniform(np.sin(np.radians(min_elevation)), 1.0, size))) for _ in range(2))
+    up, down = (np.degrees(np.arcsin(low + (1 - low) * grid[:, k])) for k in (0, 1))
     propagation = 2 * (pr.slant_range(altitude_km, up) + pr.slant_range(altitude_km, down)) / 299.792458
-    detour = (rng.random(size) < p["remote_fraction"]) * p["remote_ms"] * rng.uniform(0.6, 1.4, size)
-    return propagation + p["fixed_ms"] + rng.exponential(p["queue_ms"], size) + detour
+    return propagation, -np.log(1 - grid[:, 2]), 0.6 + 0.8 * grid[:, 3]
+
+
+def leo_rtt_law(params=None, altitude_km=550.0, min_elevation=25.0):
+    p = _params("leo_rtt", params)
+    propagation, queue, stretch = _leo_paths(altitude_km, min_elevation)
+    direct = propagation + p["fixed_ms"] + p["queue_ms"] * queue
+    n, remote = len(direct), p["remote_fraction"]
+    return _ordered(np.r_[direct, direct + p["remote_ms"] * stretch], np.r_[np.full(n, (1 - remote) / n), np.full(n, remote / n)])
+
+
+def leo_rtt(rng, size, params=None, altitude_km=550.0, min_elevation=25.0):
+    return _draw(leo_rtt_law(params, altitude_km, min_elevation), rng, size)
 
 
 # -- HF skywave -------------------------------------------------------------

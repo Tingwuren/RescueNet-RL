@@ -1,6 +1,6 @@
 """Protocol stack in the loop: engine prediction, ns-3, and the real Linux kernel on the same four links.
 
-    python -m fidelity.stack       # about 90 s, writes fidelity/results/stack.json
+    python -m fidelity.stack       # about 100 s, writes fidelity/results/stack.json
 
 The engine's numbers are computed and stored before any packet is sent.
 """
@@ -45,28 +45,42 @@ def predict(c):
     return {"goodput": udp_goodput(c["rate"], c["loss"], 200) if slow else tcp_goodput(c["rate"], c["rtt"], c["loss"]), "rtt": idle_rtt(c["rtt"], c["rate"]), "loss": c["loss"]}
 
 
-def measure(c):
+def repeats(c):
+    """A long fat pipe meets one random loss every few seconds and keeps the memory of slow start for several of
+    them, so one flow is an anecdote: run independent copies side by side and average."""
+    return 8 if c["rtt"] > 200 and c["key"] != "hf" else 1
+
+
+def measure(c, copy=0):
     slow = c["key"] == "hf"
-    with Testbed(c["key"], rate_mbps=c["rate"], rtt_ms=c["rtt"], loss=c["loss"]) as bed:
+    with Testbed(f"{c['key']}{copy}", rate_mbps=c["rate"], rtt_ms=c["rtt"], loss=c["loss"]) as bed:
         rtts = bed.ping(12, 1.6) if slow else bed.ping(150, 0.02 if c["rtt"] < 100 else 0.05)
         if slow:
             flow = bed.udp(20, c["rate"], 200)
             loss, extra = flow["loss"], {"goodput": flow["goodput"], "transport": "UDP 200 B"}
         else:
-            # a long fat pipe sees only a few losses per minute, so a short run would not show its steady state
-            seconds, warmup = (70, 10) if c["rtt"] > 200 else (12, 3)
+            seconds, warmup = (80, 25) if c["rtt"] > 200 else (12, 3)
             flow = bed.tcp(seconds, warmup)
             loss = bed.udp(5, c["rate"] * 0.5)["loss"]
             extra = {"goodput": flow["goodput"], "loaded_rtt": flow["loaded_rtt"], "transport": f"TCP {flow['congestion']}"}
     return {**extra, "rtt": float(np.median(rtts)), "rtt_p95": float(np.percentile(rtts, 95)), "loss": loss, "pings": len(rtts)}
 
 
-def ns3(c):
+def pooled(runs):
+    """Average of the copies; the spread of single flows is kept so the reader can see how much one run may stray."""
+    if len(runs) == 1:
+        return runs[0]
+    goodputs = np.array([r["goodput"] for r in runs])
+    return {**runs[0], **{k: float(np.mean([r[k] for r in runs])) for k in ("goodput", "loaded_rtt", "rtt", "rtt_p95", "loss")}, "runs": len(runs),
+            "goodput_runs": [round(float(v), 3) for v in goodputs], "standard_error": round(float(goodputs.std(ddof=1) / len(runs) ** 0.5), 3)}
+
+
+def ns3(c, copy=0):
     """The same link in ns-3, if the helper has been built with fidelity/ns3/build.sh."""
     program = HERE / ".cache" / "ns3-stack"
     if not program.exists():
         return None
-    done = subprocess.run([program, f"--rate={c['rate'] * 1e6:.0f}", f"--delay={c['rtt'] / 2:.3f}", f"--loss={c['loss']:.6f}", f"--udp={int(c['key'] == 'hf')}"], capture_output=True, text=True, timeout=90)
+    done = subprocess.run([program, f"--rate={c['rate'] * 1e6:.0f}", f"--delay={c['rtt'] / 2:.3f}", f"--loss={c['loss']:.6f}", f"--udp={int(c['key'] == 'hf')}", f"--RngRun={copy + 1}"], capture_output=True, text=True, timeout=90)
     return json.loads(done.stdout) if done.returncode == 0 else {"error": done.stderr[-300:]}
 
 
@@ -76,9 +90,13 @@ def main():
     limits = PROTOCOL["tests"]["stack_in_loop"]["criteria"]
     links = conditions()
     predictions = [predict(c) for c in links]
-    with cf.ThreadPoolExecutor(2 * len(links)) as pool:
-        real, simulated = pool.map(measure, links), pool.map(ns3, links)
-        real, simulated = list(real), list(simulated)
+    with cf.ThreadPoolExecutor(32) as pool:
+        real = [[pool.submit(measure, c, i) for i in range(repeats(c))] for c in links]
+        real = [pooled([job.result() for job in jobs]) for jobs in real]
+        # ns-3 is pure computation: run it after the clocks of the real stack have stopped
+        simulated = [[pool.submit(ns3, c, i) for i in range(repeats(c))] for c in links]
+        simulated = [[job.result() for job in jobs] for jobs in simulated]
+        simulated = [None if s[0] is None else s[0] if "goodput" not in s[0] else {"goodput": round(float(np.mean([r["goodput"] for r in s])), 4), "runs": len(s)} for s in simulated]
     rows = []
     for c, p, m, s in zip(links, predictions, real, simulated):
         metrics = {"goodput_percent": round(100 * (p["goodput"] / m["goodput"] - 1), 2), "rtt_p50_percent": round(100 * (p["rtt"] / m["rtt"] - 1), 2),
@@ -87,7 +105,8 @@ def main():
         rows.append({**c, "engine": p, "kernel": m, "ns3": s, "metrics": metrics, "checks": checks, "passed": all(x["passed"] for x in checks)})
         print(("PASS" if rows[-1]["passed"] else "FAIL"), c["key"], {k: round(c[k], 4) for k in ("rate", "rtt", "loss")}, "engine", {k: round(v, 4) for k, v in p.items()},
               "kernel", {k: round(v, 4) if isinstance(v, float) else v for k, v in m.items() if k != "slices"}, "ns3", s, metrics)
-    payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "kernel": Path("/proc/sys/kernel/osrelease").read_text().strip(), "rows": rows, "passed": all(r["passed"] for r in rows)}
+    history = json.loads(OUT.read_text(encoding="utf-8")).get("history", []) if OUT.exists() else []
+    payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "kernel": Path("/proc/sys/kernel/osrelease").read_text().strip(), "rows": rows, "passed": all(r["passed"] for r in rows), "history": history}
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return payload
 

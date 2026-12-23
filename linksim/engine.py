@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import links, radio
+from .hazard import FLIGHT_WIND, FORD, PEOPLE_LIMIT, SITE_LIMIT, Hazard, pack_depth
 from .scene import shared_scene
 
 KINDS = {  # label, cell, extra radios, antenna height, cruise speed (m/s)
@@ -103,7 +104,10 @@ class World:
         self.rate = 1.0
         self.paused = False
         self.elevation = radio.geo_elevation(self.scene.info["lat"], self.scene.info["lon"])
-        self.rain = float(max(self.scene.event["rain"]))  # wettest hour of the real day
+        self.hazard = Hazard(self.scene)
+        self.fate = {}  # base station -> (event second, cause) of its failure
+        self._gauges, self._gauge_key, self.trapped = {}, None, 0
+        self.responded = 0.0  # when the clock of the event became the clock of the vehicles
         self.phase = "recovery"
         self.log = deque(maxlen=240)
         self.log_seq = 0
@@ -159,6 +163,25 @@ class World:
         return device
 
     # -- helpers ----------------------------------------------------------------
+    @property
+    def rain(self):
+        return self.hazard.rain
+
+    def closed(self, x, y):
+        """Streets no vehicle uses: too deep, or buried."""
+        return self.hazard.at(x, y) > FORD
+
+    def dry(self, x, y):
+        """Nearest spot where ground equipment can stand once the disaster has run its course."""
+        final, scene = self.hazard.final_depth, self.scene
+        for r in range(0, 2600, 20):
+            a = np.linspace(0, 2 * np.pi, 1 if r == 0 else 28, endpoint=False)
+            px, py = np.clip(x + r * np.cos(a), 15, scene.size - 15), np.clip(y + r * np.sin(a), 15, scene.size - 15)
+            ok = ~scene.is_water(px, py) & (self.hazard.at(px, py, final) < 0.3) & (scene.house(px, py) < 0)
+            if ok.any():
+                return float(px[ok][0]), float(py[ok][0])
+        return scene.dry(x, y)
+
     def say(self, text, level="info", device=None):
         self.log_seq += 1
         self.log.append({"seq": self.log_seq, "t": round(self.time, 1), "level": level, "text": text, "device": device})
@@ -173,7 +196,7 @@ class World:
         if d.kind == "uav":
             d.way, d.target = [], (x, y, agl)
             return
-        d.way = [(px, py, d.agl) for px, py in self.scene.drive((d.x, d.y), (x, y))]
+        d.way = [(px, py, d.agl) for px, py in self.scene.drive((d.x, d.y), (x, y), self.closed)]
         d.target = d.way.pop(0)
 
     @property
@@ -189,6 +212,8 @@ class World:
         while self.schedule and self.schedule[0][0] <= self.time:
             _, _, action = heapq.heappop(self.schedule)
             action()
+        if self.phase == "damaged" or self.hazard.live:
+            self._unfold(dt)
         for d in list(self.devices.values()):
             self._move(d, dt)
         self._walk(dt)
@@ -199,6 +224,25 @@ class World:
         self._route()
         self._measure()
         self._record()
+
+    def _unfold(self, dt):
+        """The disaster moves on, much faster than the clock of the vehicles; stations fail as it reaches them."""
+        self.hazard.advance(dt * self.hazard.pace)
+        for name, (moment, cause) in self.fate.items():
+            d = self.devices.get(name)
+            if d and d.powered and self.hazard.clock >= moment:
+                self._lose(d, cause)
+        if self.hazard.live:  # nobody knows in advance what an operator's rain will flood
+            for d in self.devices.values():
+                if d.kind == "macro" and d.powered and self.hazard.beside(d.x, d.y) > SITE_LIMIT:
+                    self._lose(d, "机房进水")
+        elif self.phase == "damaged" and self.hazard.over:
+            self._respond()
+
+    def _lose(self, d, cause):
+        d.powered, d.status, d.fiber = False, "offline", False
+        self._user_clock = -1e9
+        self.say(f"{d.name} {cause}，退服", "bad", d.id)
 
     def lane_state(self, d: Device) -> str:
         if not d.powered or d.status in ("offline", "landed"):
@@ -581,7 +625,13 @@ class World:
             self._history_clock = self.time
             self.history.append([round(self.time, 1), round(self.kpi["coverage"], 4), round(self.kpi["broadcast"], 4), round(self.kpi["throughput"], 2),
                                  round(self.kpi["latency"] or 0, 1), {"normal": 0, "damaged": 1, "deploying": 2, "recovery": 3}[self.phase],
-                                 *np.bincount(self.level, minlength=4).tolist()])
+                                 *np.bincount(self.level, minlength=4).tolist(), *self._severity()])
+
+    def _severity(self):
+        """What drives the disaster and what it does, for the time line: rain, wind or shaking; depth or collapsed houses."""
+        g, kind = self.hazard_state(), self.hazard.kind
+        driver = {"typhoon": g["wind"], "earthquake": 100 * g["shaking"]}.get(kind, g["rain"])
+        return round(driver, 1), g["collapsed"] if kind == "earthquake" else g["depth"]
 
     # -- operator actions ----------------------------------------------------------------
     def command(self, message: dict) -> str:
@@ -616,8 +666,10 @@ class World:
         self.rate = self._number(m, "value", 0.25, 16)
 
     def _cmd_rain(self, m):
-        self.rain = self._number(m, "value", 0, 210)
-        self.say(f"降雨强度调整为 {self.rain:.0f} mm/h")
+        value = self._number(m, "value", 0, 210)
+        if not self.hazard.set_rain(value):
+            raise ValueError("只有暴雨和台风场景可以改变降雨")
+        self.say(f"降雨强度改为 {value:.0f} mm/h，积水按新雨强续算", "warn")
 
     def _cmd_move(self, m):
         d = self._device(m, ("uav", "vehicle", "manpack", "wifi", "sat", "leo", "hf", "micro"))
@@ -629,8 +681,8 @@ class World:
     def _cmd_goto(self, m):
         d = self._device(m, tuple(k for k in KINDS if k not in ("core", "macro")))
         x, y = (self._number(m, k, 5, self.scene.size - 5) for k in ("x", "y"))
-        if d.kind != "uav" and self.scene.is_water(x, y):
-            raise ValueError("目标点在水面上，地面设备无法到达")
+        if d.kind != "uav" and (self.scene.is_water(x, y) or self.closed(x, y)):
+            raise ValueError("目标点被水淹没，地面设备无法到达")
         if not d.powered or d.status == "offline":
             raise ValueError(f"{d.name} 已离线")
         z = self._number(m, "agl", 20, 300) if m.get("agl") is not None else max(d.agl, 60.0) if d.kind == "uav" else d.agl
@@ -682,8 +734,8 @@ class World:
         if kind in ("core",) or kind not in KINDS:
             raise ValueError("不支持的设备类型")
         x, y = (self._number(m, k, 5, self.scene.size - 5) for k in ("x", "y"))
-        if kind != "uav" and self.scene.is_water(x, y):
-            raise ValueError("不能部署在水面上")
+        if kind != "uav" and (self.scene.is_water(x, y) or self.closed(x, y)):
+            raise ValueError("该处被水淹没，地面设备无法展开")
         start = (self.core.x + self.rng.uniform(-40, 40), self.core.y - 70)
         d = self.add(kind, *start, origin="added", status="transit")
         if kind == "uav":
@@ -723,33 +775,33 @@ class World:
                 d.home = (d.x, d.y)
                 if d.kind == "uav":
                     d.agl = 1.0
+        self.hazard.rewind()
         self.say("推演开始：灾前网络正常运行")
-        heapq.heappush(self.schedule, (12.0, 0, self._strike))
+        heapq.heappush(self.schedule, (8.0, 0, self._strike))
         return "rehearse"
 
     def _strike(self):
         before = self.kpi.get("coverage", 0.0)
         self.phase = "damaged"
         self.recovery = {"struck": self.time, "seconds": None, "goal": max(0.9 * before, 0.5), "before": before}
-        self.say(f"{ {'typhoon': '台风登陆', 'flood': '洪水漫堤', 'earthquake': '地震发生', 'rainstorm': '特大暴雨', 'debris_flow': '泥石流爆发'}[self.scene.disaster] }，地面通信设施受损", "bad")
-        for d in self.devices.values():
-            if d.kind == "macro" and d.origin != "residual":
-                damaged = d.note
-                if damaged == "power":
-                    d.powered, d.status = False, "offline"
-                    self.say(f"{d.name} 供电中断，退服", "bad", d.id)
-                d.fiber = False
-                self.say(f"{d.name} 光缆中断", "bad", d.id)
+        self.say({"typhoon": "台风逼近，海水开始上涨", "flood": "堤防告急", "earthquake": "地震发生", "rainstorm": "特大暴雨开始", "debris_flow": "山洪泥石流暴发"}[self.scene.disaster], "bad")
         self._user_clock = -1e9
+
+    def _respond(self):
+        """The worst is over: equipment leaves the depot in the planned order."""
+        self.phase, self.responded = "deploying", self.time
+        self.say("灾情趋稳，应急通信力量出动", "good")
         for order, spot in enumerate(self.plan):
-            heapq.heappush(self.schedule, (self.time + 14 + 7 * order, order + 1, lambda s=spot: self._dispatch(s)))
+            heapq.heappush(self.schedule, (self.time + 3 + 6 * order, order + 1, lambda s=spot: self._dispatch(s)))
 
     def _dispatch(self, spot):
         d = self.devices.get(spot["id"])
         if d is None:
             return
-        if self.phase == "damaged":
-            self.phase = "deploying"
+        if d.kind == "uav" and self.hazard.wind > FLIGHT_WIND:
+            self.say(f"风速 {self.hazard.wind:.0f} m/s，{d.name} 暂缓升空", "warn", d.id)
+            heapq.heappush(self.schedule, (self.time + 12, id(d), lambda: self._dispatch(spot)))
+            return
         d.status = "transit"
         self.send(d, spot["x"], spot["y"], spot["agl"])
         self.say(f"{d.name} 出动", "info", d.id)
@@ -859,7 +911,7 @@ class World:
         """People gained and lost if one device stood somewhere else, before anybody moves it."""
         d = self.devices[name]
         x, y = float(np.clip(x, 5, self.scene.size - 5)), float(np.clip(y, 5, self.scene.size - 5))
-        blocked = d.kind != "uav" and bool(self.scene.is_water(x, y))
+        blocked = d.kind != "uav" and bool(self.scene.is_water(x, y) or self.closed(x, y))
         ghost = Device(id=d.id, kind=d.kind, x=x, y=y, agl=float(agl) if agl is not None else d.agl, cell=d.cell, max_users=d.max_users)
         place = self.position(ghost)
         links = [(o, radio.mesh_budget(self.scene, place, self.position(o), ghost.airborne, o.airborne)) for o in self.devices.values() if o.id != name and o.working and "mesh" in o.radios] if "mesh" in d.radios else []
@@ -936,6 +988,28 @@ class World:
         return {"base": int(base.sum()), "users": len(self.ux), "items": items}
 
     # -- payloads -----------------------------------------------------------------------
+    def hazard_state(self):
+        key = (self.hazard.version, int(self.time))
+        if key != self._gauge_key:
+            self._gauge_key = key
+            self.trapped = int((self.hazard.at(self.ux, self.uy) > PEOPLE_LIMIT).sum()) if self.hazard.kind != "earthquake" else int(np.isin(self.house, np.flatnonzero(self.hazard.collapse >= 4)).sum())
+            since = self.time - self.responded if self.phase in ("deploying", "recovery") else 0.0
+            self._gauges = {**self.hazard.gauges(), "trapped": self.trapped, "live": self.hazard.live is not None, "event": round(self.hazard.clock + since)}
+        return self._gauges
+
+    def depth_payload(self):
+        return {"type": "hazard", "clock": round(self.hazard.clock), "depth": base64.b64encode(pack_depth(self.hazard.depth).tobytes()).decode()}
+
+    @staticmethod
+    def _video(metrics):
+        """The best mission video a path still carries: bit rate, profile, picture size, frames per second, loss."""
+        if metrics is None:
+            return None
+        available = metrics["spare"]
+        pick = next((v for v in VIDEO if v[0] <= available), None)
+        return {"available": round(available, 3), "bitrate": pick[0] if pick else 0.0, "profile": pick[1] if pick else "无法承载", "width": pick[2] if pick else 0, "height": pick[3] if pick else 0,
+                "fps": round(pick[4] * (1 - metrics["error"]) ** 6, 1) if pick else 0.0, "loss": round(metrics["error"], 5)}
+
     def state_payload(self, focus=None, since=0):
         devices = []
         load = {name: int((self.serving == k).sum()) for k, name in enumerate(getattr(self, "stations", []))}
@@ -945,11 +1019,11 @@ class World:
             devices.append({"id": d.id, "name": d.name, "kind": d.kind, "label": d.label, "origin": d.origin, "x": round(d.x, 1), "y": round(d.y, 1), "z": round(float(p[2]), 1), "agl": round(d.agl, 1),
                             "heading": round(d.heading, 1), "status": d.status, "working": d.working, "powered": d.powered, "fiber": d.fiber, "battery": round(d.battery, 1), "users": load.get(d.id, 0),
                             "max_users": (d.max_users or radio.CELLS[d.cell].max_users) if d.cell else 0, "cell": radio.CELLS[d.cell].label if d.cell else None, "radios": list(d.radios),
-                            "routed": route is not None or d.kind == "core", "speed": round(math.hypot(*d.velocity), 1), "target": [round(v, 1) for v in d.target] if d.target else None})
+                            "routed": route is not None or d.kind == "core", "rtt": round(2 * route["latency"], 1) if route else None, "video": self._video(route) if d.working and d.kind in ("uav", "vehicle", "macro") else None, "rate": round(self.flows.get(d.id, {}).get("granted", 0.0), 2), "speed": round(math.hypot(*d.velocity), 1), "target": [round(v, 1) for v in d.target] if d.target else None})
         routed = {h for r in self.routes.values() if r for h in r["hops"]}
         shown = [{"a": l["a"], "b": l["b"], "type": l["type"], "used": k in routed, "los": l["los"], "rate": round(l["rate"], 3), "load": round(l.get("load", 0), 2), "snr": round(l["snr"], 1)}
                  for k, l in enumerate(self.links) if l["up"] and (k in routed or l["type"] != "mesh" or l["snr"] > 6)]
-        return {"type": "state", "t": round(self.time, 2), "rate": self.rate, "paused": self.paused, "rain": self.rain, "phase": self.phase, "kpi": self.kpi, "devices": devices, "links": shown,
+        return {"type": "state", "t": round(self.time, 2), "rate": self.rate, "paused": self.paused, "rain": self.rain, "hazard": self.hazard_state(), "phase": self.phase, "kpi": self.kpi, "devices": devices, "links": shown,
                 "log": [e for e in self.log if e["seq"] > since], "focus": self.focus_payload(focus) if focus in self.devices else None}
 
     def focus_payload(self, name):
@@ -968,12 +1042,7 @@ class World:
             r["on_path"] = r["peer"] in on_path and r["type"] == self.links[route["hops"][0]]["type"]
         rows.sort(key=lambda r: (not r["on_path"], not r["up"], -r["snr"]))
         metrics = self.path_metrics(name) if name != "CMD" else None
-        video = None
-        if metrics:
-            available = metrics["spare"]
-            pick = next((v for v in VIDEO if v[0] <= available), None)
-            video = {"available": round(available, 3), "bitrate": pick[0] if pick else 0.0, "profile": pick[1] if pick else "无法承载", "width": pick[2] if pick else 0, "height": pick[3] if pick else 0,
-                     "fps": round(pick[4] * (1 - metrics["error"]) ** 6, 1) if pick else 0.0, "loss": round(metrics["error"], 5)}
+        video = self._video(metrics)
         access = None
         names = getattr(self, "stations", [])
         if name in names:
@@ -996,49 +1065,76 @@ class World:
 # Scenarios
 # ---------------------------------------------------------------------------
 
-def _site(scene, kind, x, y):
-    """Nearest sensible spot: vehicles park at the kerb, everything else stays off the carriageway."""
-    x, y = scene.dry(x, y)
-    street = None if kind == "uav" else scene.nearest_street(x, y)
+def _site(world, kind, x, y):
+    """Nearest sensible spot: vehicles park at the kerb, everything else stays off the carriageway, nothing in the water."""
+    scene = world.scene
+    if kind == "uav":
+        return float(np.clip(x, 20, scene.size - 20)), float(np.clip(y, 20, scene.size - 20))
+    x, y = scene.dry(x, y) if kind == "macro" else world.dry(x, y)
+    street = scene.nearest_street(x, y)
     if street is None:
         return x, y
     (sx, sy), a, b = street
     want = 5.0 if kind == "vehicle" else 16.0
     gap, along = math.hypot(x - sx, y - sy), math.dist(a, b) or 1.0
-    if kind != "vehicle" and gap >= want:
+    if kind != "vehicle" and gap >= want or gap > 60:
         return x, y
     nx, ny = -(b[1] - a[1]) / along, (b[0] - a[0]) / along
     side = 1.0 if (x - sx) * nx + (y - sy) * ny >= 0 else -1.0
-    return scene.dry(sx + side * want * nx, sy + side * want * ny)
+    return (scene.dry if kind == "macro" else world.dry)(sx + side * want * nx, sy + side * want * ny)
 
 
 def _command_centre(world):
     home = next(m for m in world.scene.landmarks if m["use"] == "command")
+    if world.scene.info.get("dike"):  # the farmland drowns; the post stands on the dike, well away from the breach
+        bx, by = world.scene.info["breach"]
+        spots = [(x, y) for x, y in _densify(world.scene.info["dike"]) if 60 < x < world.scene.size - 60 and 60 < y < world.scene.size - 60 and math.hypot(x - bx, y - by) > 700]
+        x, y = max(spots, key=lambda p: -abs(math.hypot(p[0] - bx, p[1] - by) - 900))
+        home = {**home, "x": x, "y": y}
     roof = float(world.scene.surface(home["x"], home["y"]) - world.scene.ground(home["x"], home["y"]))
     world.add("core", home["x"], home["y"], origin="residual", agl=max(roof, 0) + 12.0)
     return home
 
 
+def _densify(line, step=30.0):
+    for (ax, ay), (bx, by) in zip(line[:-1], line[1:]):
+        for t in np.arange(0, 1, step / max(math.dist((ax, ay), (bx, by)), step)):
+            yield ax + (bx - ax) * t, ay + (by - ay) * t
+
+
 def _public_network(world):
-    """Base stations that stood before the event, on high roofs near the people.  Positions are ours; the share that fails follows the event."""
-    scene, event = world.scene, world.scene.event
+    """Base stations that stood before the event, on high roofs near the people.
+
+    Positions are ours.  The share that fails is the reported one; which ones fail, when and why is decided by the hazard."""
+    scene, event, hazard = world.scene, world.scene.event, world.hazard
     count, houses = event["sites"], scene.buildings
-    centres = _demand_centres(world, count)
-    order = np.random.default_rng([world.seed, 3]).permutation(count)
-    lost = set(order[: round(count * event["lost_share"])].tolist())
-    for k, (cx, cy) in enumerate(centres):
+    for cx, cy in _demand_centres(world, count):
         taken = [(d.x, d.y) for d in world.devices.values()]
         clear = np.min([np.hypot(houses[:, 0] - tx, houses[:, 1] - ty) for tx, ty in taken], axis=0) > 120
-        near = np.flatnonzero((np.hypot(houses[:, 0] - cx, houses[:, 1] - cy) < 190) & (houses[:, 6] < 0.5) & (houses[:, 4] > 9) & clear)
+        near = np.flatnonzero((np.hypot(houses[:, 0] - cx, houses[:, 1] - cy) < 190) & (houses[:, 4] > 9) & (houses[:, 6] < 4) & clear)
         if len(near):
             best = near[houses[near, 4].argmax()]
             x, y, agl = float(houses[best, 0]), float(houses[best, 1]), 12.0
         else:
-            (x, y), agl = _site(scene, "macro", cx, cy), 32.0
-        down = k in lost
-        d = world.add("macro", x, y, origin="deployed" if down else "residual", fiber=not down, agl=agl, note="power" if down else "", label="宏基站", max_users=max(260, round(1.25 * len(world.ux) / count)))
-        if down:
-            d.powered, d.status = False, "offline"
+            (x, y), agl = _site(world, "macro", cx, cy), 32.0
+        world.add("macro", x, y, origin="deployed", fiber=True, agl=agl, label="宏基站", max_users=max(260, round(1.25 * len(world.ux) / count)))
+    stations = [d for d in world.devices.values() if d.kind == "macro"]
+    end, danger = hazard.plan["response_h"] * 3600.0, []
+    for k, d in enumerate(stations):
+        moment, cause, score = hazard.reaches(d.x, d.y, SITE_LIMIT)
+        danger.append((score + 1e-3 * ((k * 7) % 5), moment, cause, d))
+    danger.sort(key=lambda item: -item[0])
+    failing = danger[: round(count * event["lost_share"])]
+    grid = [item for item in failing if item[1] is None]  # not hit itself, but the feeder that supplies it is
+    for order, (_, moment, cause, d) in enumerate(failing):
+        if moment is None:
+            moment, cause = end * (0.45 + 0.4 * grid.index(failing[order]) / max(len(grid), 1)) if hazard.kind != "earthquake" else 4.0 + 2.5 * order, "供电和光缆中断"
+        world.fate[d.id] = (min(moment, end * 0.98), cause)
+    for d in stations:
+        if d.id in world.fate:
+            d.powered, d.status, d.fiber, d.note = False, "offline", False, world.fate[d.id][1]
+        else:
+            d.origin = "residual"
 
 
 def standard_world(disaster="typhoon", users=1500, seed=20) -> World:
@@ -1052,7 +1148,7 @@ def standard_world(disaster="typhoon", users=1500, seed=20) -> World:
     share = np.select([np.isin(houses[:, 5], (0, 2)), houses[:, 5] == 1, houses[:, 5] == 4], [1.0, 0.35, 0.25], 0.12)
     cells = np.flatnonzero(scene.footprint.ravel())
     owner = scene.footprint.ravel()[cells].astype(int) - 1
-    weight = share[owner] * np.maximum(houses[owner, 4], 3.0) * (houses[owner, 6] < 0.5)
+    weight = share[owner] * np.maximum(houses[owner, 4], 3.0) * (houses[owner, 6] < 4)
     side = scene.footprint.shape[0]
     shelters = [m for m in scene.landmarks if m["use"] in ("school", "stadium", "hospital")] or [home]
     people = users - 20
@@ -1074,7 +1170,7 @@ def standard_world(disaster="typhoon", users=1500, seed=20) -> World:
     plan = [("uav", clusters[0]), ("uav", clusters[1]), ("vehicle", (clinic["x"], clinic["y"])), ("uav", clusters[2]), ("wifi", (camps[0]["x"], camps[0]["y"])), ("manpack", far[2]), ("uav", clusters[3]),
             ("wifi", (camps[-1]["x"] + 30, camps[-1]["y"])), ("sat", far[0]), ("leo", far[1]), ("hf", far[3])]
     for kind, spot in plan:
-        _place(world, kind, *_site(scene, kind, *spot))
+        _place(world, kind, *_site(world, kind, *spot))
     _settle(world)
     return world
 
@@ -1132,7 +1228,7 @@ def replay_world(meta: dict, frame: dict, seed=20) -> World:
         if n.get("node_role") == "deployment_mode_marker":
             continue
         device_kind, cell = MODE_KIND.get(n.get("mode"), ("macro", None))
-        x, y = _site(scene, device_kind, float(n["x"]) * k, float(n["y"]) * k)
+        x, y = _site(world, device_kind, float(n["x"]) * k, float(n["y"]) * k)
         options = {"label": n.get("device_label") or n.get("label") or KINDS[device_kind][0]}
         if cell:
             options["cell"] = cell

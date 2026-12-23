@@ -1,129 +1,67 @@
+// Emergency equipment at its true size: carbon, painted steel, glass and beacons.
 import * as THREE from "three";
+import { block, join, plain, tube } from "./render/clutter.js";
 
-// Equipment in porcelain, azurite and a cinnabar accent, so it reads on both the ink and the pigment.
-const paint = (hex, extra = {}) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.7, metalness: 0, ...extra });
-const PORCELAIN = paint("#fdfdfa");
-const AZURITE = paint("#1b6280");
-const INK = paint("#2b3f47");
-const STEEL = paint("#8ea3a8");
-const CINNABAR = paint("#c8432f");
-const MALACHITE = paint("#3b9a7d");
+const spot = (hex, x, y, z, size = 0.16) => { const g = block(size, size, size, hex, x, y, z, 3); return g; };
+const lattice = (h, wide, slim) => { // four-legged steel tower with bracing
+  const parts = [];
+  const at = (y) => (wide + ((slim - wide) * y) / h) / 2;
+  const strut = (a, b, r) => { const d = new THREE.Vector3().subVectors(b, a); const g = new THREE.CylinderGeometry(r, r, d.length(), 5); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); const count = g.attributes.position.count; const c = new THREE.Color("#8d9599"); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3).map((_, k) => [c.r, c.g, c.b][k % 3]), 3)); g.setAttribute("aShine", new THREE.BufferAttribute(new Float32Array(count).fill(0.25), 1)); g.deleteAttribute("uv"); return g; };
+  const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]];
+  const steps = Math.max(Math.round(h / 3.4), 2);
+  corners.forEach(([x, z], c) => {
+    parts.push(strut(new THREE.Vector3(x * at(0), 0, z * at(0)), new THREE.Vector3(x * at(h), h, z * at(h)), 0.11));
+    const [u, w] = corners[(c + 1) % 4];
+    for (let k = 0; k < steps; k += 1) { const [y0, y1] = [(k / steps) * h, ((k + 1) / steps) * h]; parts.push(strut(new THREE.Vector3(x * at(y0), y0, z * at(y0)), new THREE.Vector3(u * at(y1), y1, w * at(y1)), 0.05), strut(new THREE.Vector3(x * at(y1), y1, z * at(y1)), new THREE.Vector3(u * at(y1), y1, w * at(y1)), 0.05)); }
+  });
+  return parts;
+};
+const sectors = (y, r, high = 2.2) => [0, 1, 2].map((k) => { const a = (k / 3) * Math.PI * 2; return block(0.42, high, 0.16, "#e4e7e6", 0, 0, 0, 0.15).rotateY(a).translate(Math.sin(a) * r, y, Math.cos(a) * r); });
+const dish = (r, tilt, y) => { const bowl = new THREE.SphereGeometry(r, 24, 10, 0, Math.PI * 2, 0, 0.92).rotateX(Math.PI).translate(0, r * 0.6, 0).rotateX(tilt).translate(0, y, 0); const count = bowl.attributes.position.count; bowl.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3).fill(0.82), 3)); bowl.setAttribute("aShine", new THREE.BufferAttribute(new Float32Array(count).fill(0.2), 1)); bowl.deleteAttribute("uv"); return [bowl, tube(0.03, r * 1.0, "#6a7173", 0, 0, 0).translate(0, r * 0.5, 0).rotateX(tilt).translate(0, y, 0)]; };
+const wheel = (x, z, r = 0.52) => tube(r, 0.34, "#141617", 0, 0, 0, 0, r, 14).rotateZ(Math.PI / 2).translate(x, r, z);
 
-const box = (w, h, d, material, x = 0, y = 0, z = 0) => {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-  mesh.position.set(x, y, z);
-  return mesh;
+const BUILD = {
+  uav() {
+    const parts = [block(0.62, 0.26, 0.95, "#1b1e20", 0, 0, 0, 0.35), block(0.5, 0.14, 0.7, "#2a2f32", 0, 0.19, 0, 0.3), block(0.46, 0.30, 0.5, "#d8dcdb", 0, -0.28, -0.05, 0.2), tube(0.11, 0.2, "#0c0e0f", 0, -0.36, 0.42, 0.8).rotateX(0), tube(0.035, 0.75, "#cfd4d3", 0.18, -0.72, -0.1), tube(0.035, 0.75, "#cfd4d3", -0.18, -0.72, -0.1)];
+    const hubs = [];
+    for (let k = 0; k < 6; k += 1) { const a = ((k + 0.5) / 6) * Math.PI * 2; const [x, z] = [Math.sin(a) * 1.32, Math.cos(a) * 1.32]; parts.push(block(0.07, 0.07, 1.3, "#14171a", 0, 0.05, 0.66, 0.4).rotateY(a), tube(0.09, 0.2, "#2c3134", x, 0.12, z, 0.4)); hubs.push([x, 0.26, z]); }
+    [-0.42, 0.42].forEach((x) => { parts.push(tube(0.025, 0.7, "#1a1d1f", x, -0.42, 0.25), tube(0.025, 0.7, "#1a1d1f", x, -0.42, -0.25), block(0.04, 0.04, 0.95, "#1a1d1f", x, -0.76, 0)); });
+    parts.push(spot("#ff3b28", 0, -0.02, -0.52, 0.09), spot("#35ff8a", 0, 0.0, 0.52, 0.09));
+    return { parts, hubs, scale: 1.9, reach: 1.8 };
+  },
+  macro(agl) {
+    if (agl > 20) return { parts: [...lattice(agl, 4.2, 1.1), ...sectors(agl - 1.4, 1.15, 2.4), ...sectors(agl - 5.2, 1.0, 1.6), tube(1.3, 0.14, "#7d8589", 0, agl - 3.2, 0, 0.2, 1.3, 14), tube(0.05, 2.6, "#c9cdcd", 0, agl + 1.2, 0), block(2.6, 2.6, 3.4, "#b9bcb6", 4.6, 1.3, 0), spot("#ff3322", 0, agl + 2.5, 0, 0.22)], scale: 1, reach: 6 };
+    return { parts: [tube(0.13, agl, "#8f979a", 0, agl / 2, 0, 0.3), ...sectors(agl - 1.4, 0.55, 2.0), ...sectors(agl - 4.0, 0.5, 1.2), tube(0.05, agl * 0.9, "#7b8386", 1.2, agl * 0.42, 0).rotateZ(0.12), block(1.1, 1.7, 0.8, "#c6c9c4", 1.7, 0.85, 0.6), block(0.9, 1.3, 0.7, "#aeb2ad", 1.7, 0.65, -0.7), spot("#ff3322", 0, agl + 0.2, 0, 0.2)], scale: 1, reach: 5 };
+  },
+  vehicle() {
+    return { parts: [block(2.35, 2.25, 5.2, "#dfe2e0", 0, 2.05, -0.9, 0.25), block(2.37, 0.5, 5.22, "#c2461f", 0, 1.55, -0.9, 0.2), block(2.37, 0.14, 5.22, "#e9ebe8", 0, 1.92, -0.9, 0.2), block(2.2, 1.35, 1.5, "#dfe2e0", 0, 1.3, 2.5, 0.35), block(2.05, 0.85, 1.25, "#10171a", 0, 2.2, 2.4, 0.95), block(2.0, 0.12, 1.2, "#dfe2e0", 0, 2.68, 2.35, 0.3), block(2.4, 0.42, 7.2, "#1d2123", 0, 0.68, 0), ...[2.6, -1.2, -2.5].flatMap((z) => [wheel(-1.05, z), wheel(1.05, z)]), ...dish(0.85, -0.8, 3.35).map((g) => g.translate(0, 0, -2.4)), tube(0.12, 5, "#a6adaf", 0.5, 5.6, 0.4, 0.4), tube(0.07, 5, "#c0c6c7", 0.5, 10.4, 0.4, 0.4), ...sectors(12.4, 0.45, 1.1).map((g) => g.translate(0.5, 0, 0.4)), block(1.5, 0.2, 0.34, "#20262a", 0, 2.84, 2.35), spot("#2f6bff", -0.5, 2.98, 2.35, 0.24), spot("#ff2b1c", 0.5, 2.98, 2.35, 0.24), block(0.5, 0.18, 0.06, "#fff2cf", -0.75, 1.05, 3.27, 2), block(0.5, 0.18, 0.06, "#fff2cf", 0.75, 1.05, 3.27, 2)], scale: 1.15, reach: 5 };
+  },
+  manpack() { return { parts: [tube(0.03, 4.6, "#8b9396", 0, 2.3, 0, 0.3), ...[0, 2.1, 4.2].map((a) => tube(0.025, 1.7, "#6e7679", 0, 0, 0).rotateX(0.5).translate(0, 0.72, 0.42).rotateY(a)), block(0.52, 0.72, 0.3, "#4a5a3c", 0.5, 0.36, 0), block(0.34, 0.55, 0.12, "#e2e5e3", 0, 4.5, 0.08, 0.2), tube(0.015, 1.1, "#1c1f20", 0, 5.2, 0), spot("#35ff8a", 0.5, 0.78, 0, 0.07)], scale: 1.4, reach: 3 }; },
+  wifi() { return { parts: [tube(0.05, 6, "#8b9396", 0, 3, 0, 0.3), ...[0, 2.1, 4.2].map((a) => tube(0.03, 2.4, "#6e7679", 0, 0, 0).rotateX(0.55).translate(0, 1.0, 0.6).rotateY(a)), block(0.4, 0.55, 0.14, "#e6e8e6", 0, 6.0, 0.1, 0.2), block(0.4, 0.55, 0.14, "#e6e8e6", 0, 5.2, -0.1, 0.2), block(0.7, 0.5, 0.5, "#b9572a", 0.7, 0.25, 0), spot("#35ff8a", 0, 6.36, 0, 0.08)], scale: 1.4, reach: 3 }; },
+  sat() { return { parts: [...dish(0.95, -0.85, 1.05), tube(0.06, 1.0, "#6a7274", 0, 0.5, 0, 0.3), ...[0, 2.1, 4.2].map((a) => tube(0.03, 1.1, "#6a7274", 0, 0, 0).rotateX(0.9).translate(0, 0.25, 0.4).rotateY(a)), block(0.8, 0.55, 0.55, "#4a5a3c", 1.2, 0.28, 0), block(1.9, 0.12, 1.9, "#54605a", 3.4, 1.9, 0), ...[[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]].map(([x, z]) => tube(0.03, 1.9, "#8b9396", 3.4 + x, 0.95, z)), spot("#35ff8a", 1.2, 0.6, 0.2, 0.08)], scale: 1.4, reach: 3 }; },
+  hf() { return { parts: [tube(0.06, 9, "#8b9396", -6, 4.5, 0, 0.3), tube(0.06, 9, "#8b9396", 6, 4.5, 0, 0.3), block(12, 0.03, 0.03, "#22282a", 0, 8.8, 0), block(0.03, 8, 0.03, "#22282a", 0, 4.8, 0), block(0.7, 0.5, 0.5, "#4a5a3c", 0, 0.3, 0.3), block(2.6, 0.12, 2.2, "#4c5748", 1.8, 2.1, 1.2), ...[[-1.2, -1], [1.2, -1], [-1.2, 1], [1.2, 1]].map(([x, z]) => tube(0.03, 2.1, "#8b9396", 1.8 + x, 1.05, 1.2 + z))], scale: 1.1, reach: 6 }; },
+  core() { return { parts: [...lattice(12, 2.4, 1.0), ...sectors(10.8, 1.0, 2.0), ...dish(1.2, -0.9, 1.6).map((g) => g.translate(4.2, 0, 0)), ...dish(0.8, -0.6, 1.3).map((g) => g.translate(-4, 0, 1.5)), block(4.4, 2.6, 2.4, "#c9ccc7", 0.5, 1.3, 4.2), block(4.5, 0.3, 2.5, "#b6461f", 0.5, 2.35, 4.2), tube(0.04, 3.2, "#c9cdcd", 0, 13.4, 0), spot("#ff3322", 0, 15, 0, 0.3)], scale: 1, reach: 7 }; },
 };
-const rod = (r, h, material, x = 0, y = 0, z = 0, top = r) => {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, r, h, 12), material);
-  mesh.position.set(x, y, z);
-  return mesh;
-};
-const ball = (r, material, x = 0, y = 0, z = 0, flat = 1) => {
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), material);
-  mesh.position.set(x, y, z);
-  mesh.scale.y = flat;
-  return mesh;
-};
-const dish = (radius, tilt) => {
+BUILD.leo = BUILD.sat;
+BUILD.micro = BUILD.wifi;
+
+let paint = null;
+const blades = new THREE.CircleGeometry(0.62, 24).rotateX(-Math.PI / 2);
+const blur = new THREE.MeshBasicMaterial({ color: "#1a1d1f", transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
+
+/** `agl` is the antenna height; masts on roofs are poles, towers on the ground are lattices. */
+export function createDevice(kind, agl, uniforms) {
+  paint ||= plain("device", { uBeat: uniforms.uTime, uWet: uniforms.uWet }, { pars: "uniform float uBeat;", surface: "if (vShine > 2.5) { float beat = step(0.5, fract(uBeat * 1.1 + diffuseColor.b * 0.5)); sGlow = diffuseColor.rgb * (0.4 + 9.0 * beat); } else if (vShine > 1.5) sGlow = diffuseColor.rgb * 5.0;" });
   const group = new THREE.Group();
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, 0.95), paint("#fdfdfa", { side: THREE.DoubleSide }));
-  bowl.rotation.x = Math.PI;
-  bowl.position.y = radius * 0.58;
-  group.add(bowl, rod(0.05, radius * 0.9, STEEL, 0, radius * 0.55, 0), ball(0.12, CINNABAR, 0, radius, 0));
-  group.rotation.x = tilt;
-  return group;
-};
-
-const build = {
-  uav(group) {
-    group.add(ball(0.72, PORCELAIN, 0, 0, 0, 0.5), ball(0.42, AZURITE, 0, 0.18, 0.34, 0.5), ball(0.24, INK, 0, -0.3, 0.42));
-    const rotors = [];
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
-      const arm = box(0.13, 0.1, 1.6, AZURITE, sx * 0.72, 0.04, sz * 0.72);
-      arm.rotation.y = (sx * sz * Math.PI) / 4;
-      const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.045, 8, 32).rotateX(Math.PI / 2), PORCELAIN);
-      hoop.position.set(sx * 1.25, 0.2, sz * 1.25);
-      const blade = box(1.16, 0.02, 0.1, INK, sx * 1.25, 0.22, sz * 1.25);
-      rotors.push(blade);
-      group.add(arm, hoop, blade, rod(0.08, 0.26, INK, sx * 1.25, 0.12, sz * 1.25));
-    });
-    group.add(rod(0.05, 0.8, CINNABAR, 0, -0.62, -0.2));
-    group.userData.spin = rotors;
-    return { scale: 4.4, floor: 30, reach: 2.6, hover: true };
-  },
-  macro(group) {
-    const h = 32;
-    group.add(rod(1.0, h, PORCELAIN, 0, h / 2, 0, 0.42), rod(1.9, 0.5, INK, 0, 0.25, 0), rod(1.6, 0.2, INK, 0, h - 4.4, 0), rod(1.35, 0.2, INK, 0, h - 0.6, 0));
-    [8, 15, 22].forEach((y) => group.add(rod(0.98 - y * 0.015, 1.5, CINNABAR, 0, y, 0)));
-    for (let k = 0; k < 3; k += 1) {
-      const a = (k / 3) * Math.PI * 2;
-      const panel = box(0.95, 3.4, 0.34, AZURITE, Math.sin(a) * 1.3, h - 2.4, Math.cos(a) * 1.3);
-      panel.rotation.y = a;
-      group.add(panel);
-    }
-    group.add(rod(0.08, 3.4, INK, 0, h + 1.2, 0), ball(0.3, CINNABAR, 0, h + 3, 0));
-    return { scale: 1.3, floor: 34, reach: 9 };
-  },
-  vehicle(group) {
-    group.add(box(2.5, 2.2, 5.0, PORCELAIN, 0, 2.0, -0.6), box(2.4, 1.6, 1.7, AZURITE, 0, 1.55, 2.8), box(2.1, 0.7, 0.1, INK, 0, 1.95, 3.68), box(2.54, 0.3, 5.04, CINNABAR, 0, 1.6, -0.6));
-    [[-1.15, 2.5], [1.15, 2.5], [-1.15, -1.0], [1.15, -1.0], [-1.15, -2.2], [1.15, -2.2]].forEach(([x, z]) => {
-      const wheel = rod(0.52, 0.34, INK, x, 0.5, z);
-      wheel.rotation.z = Math.PI / 2;
-      group.add(wheel);
-    });
-    const antenna = dish(1.1, -0.75);
-    antenna.position.set(0, 3.2, -1.9);
-    group.add(antenna, rod(0.14, 9.5, STEEL, 0.6, 7.6, 0.9, 0.08), box(1.4, 1.0, 0.22, AZURITE, 0.6, 12.1, 0.9));
-    return { scale: 2.1, floor: 26, reach: 9 };
-  },
-  manpack(group) {
-    group.add(rod(0.08, 4.4, STEEL, 0, 2.2, 0), box(0.95, 1.2, 0.55, MALACHITE, 0, 1.1, 0), box(0.7, 0.9, 0.2, AZURITE, 0, 4.3, 0.1), rod(0.05, 1.5, CINNABAR, 0, 5.4, 0), rod(0.9, 0.12, INK, 0, 0.06, 0));
-    return { scale: 2.8, floor: 22, reach: 6 };
-  },
-  wifi(group) {
-    group.add(rod(0.13, 7.2, STEEL, 0, 3.6, 0, 0.09), ball(0.75, PORCELAIN, 0, 7.4, 0, 0.45), rod(0.9, 0.12, INK, 0, 0.06, 0), ball(0.22, CINNABAR, 0, 7.85, 0));
-    return { scale: 2.4, floor: 20, reach: 7 };
-  },
-  sat(group) {
-    const antenna = dish(1.6, -0.8);
-    antenna.position.y = 1.5;
-    group.add(antenna, rod(0.14, 1.6, STEEL, 0, 0.8, 0), box(1.4, 0.8, 1.0, MALACHITE, 1.8, 0.4, 0), rod(1.1, 0.12, INK, 0, 0.06, 0));
-    return { scale: 3.2, floor: 24, reach: 4.6 };
-  },
-  hf(group) {
-    group.add(rod(0.11, 9, STEEL, -5, 4.5, 0, 0.07), rod(0.11, 9, STEEL, 5, 4.5, 0, 0.07), box(10, 0.07, 0.07, CINNABAR, 0, 8.9, 0), box(0.06, 7.8, 0.06, INK, 0, 5, 0), box(1.3, 1.1, 0.9, MALACHITE, 0, 0.55, 0));
-    return { scale: 2.1, floor: 24, reach: 10 };
-  },
-  core(group) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(6, 0.34, 10, 48).rotateX(Math.PI / 2), CINNABAR);
-    ring.position.y = 0.8;
-    group.add(ring, rod(0.55, 14, PORCELAIN, 0, 7, 0, 0.14), rod(1.6, 0.3, INK, 0, 6, 0), ball(0.5, CINNABAR, 0, 14, 0));
-    for (let k = 0; k < 3; k += 1) {
-      const a = (k / 3) * Math.PI * 2;
-      const panel = box(1.1, 2.8, 0.4, AZURITE, Math.sin(a) * 1.7, 7.6, Math.cos(a) * 1.7);
-      panel.rotation.y = a;
-      group.add(panel);
-    }
-    return { scale: 1.4, floor: 26, reach: 14 };
-  },
-};
-build.leo = build.sat;
-build.micro = build.wifi;
-
-/** `agl` is the antenna height; masts on roofs are shorter than towers on the ground. */
-export function createDevice(kind, agl = 0) {
-  const group = new THREE.Group();
+  const { parts, hubs, scale, reach } = (BUILD[kind] || BUILD.wifi)(agl);
   const model = new THREE.Group();
-  const spec = (build[kind] || build.wifi)(model);
-  if (kind === "macro") Object.assign(spec, { scale: agl / 32, reach: 13 });
+  const body = new THREE.Mesh(join(parts), paint);
+  body.castShadow = true;
+  model.add(body);
+  (hubs || []).forEach(([x, y, z]) => { const disc = new THREE.Mesh(blades, blur); disc.position.set(x, y, z); model.add(disc); });
+  model.scale.setScalar(scale);
   group.add(model);
-  Object.assign(group.userData, { model, spec, kind });
+  group.userData = { model, body, spec: { scale, reach }, kind };
   return group;
 }
-
-export function createSatellite() {
-  const group = new THREE.Group();
-  group.add(box(1.4, 1.4, 2.0, PORCELAIN), box(5.2, 0.12, 1.6, AZURITE, 3.6, 0, 0), box(5.2, 0.12, 1.6, AZURITE, -3.6, 0, 0), ball(0.4, CINNABAR, 0, -1, 0));
-  return group;
-}
+export const forgetPaint = () => { paint?.dispose(); paint = null; };

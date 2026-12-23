@@ -43,10 +43,10 @@ const canRaise = computed(() => props.flying && !props.profile.open && props.pro
 <style scoped>
 .cut { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; margin: 0; } figcaption { display: flex; justify-content: space-between; font-size: 13.500px; } figcaption span { color: var(--ink-2); }
 svg { display: block; width: 100%; height: 100%; min-height: 0; margin: 2px 0; border-bottom: 1px solid var(--line); }
-.town { fill: #b9c8c3; } .soil { fill: #7f9790; }
-.ray { fill: none; stroke-width: 2; } .zone { fill-opacity: .16; } .ray.good { stroke: var(--malachite); } .zone.good { fill: var(--malachite-fill); } .ray.warn { stroke: var(--ochre); } .zone.warn { fill: var(--ochre-fill); } .ray.bad { stroke: var(--cinnabar); } .zone.bad { fill: var(--cinnabar); }
+.town { fill: #3d4c53; } .soil { fill: #5d6f74; }
+.ray { fill: none; stroke-width: 2; } .zone { fill-opacity: .2; } .ray.good { stroke: var(--malachite); } .zone.good { fill: var(--malachite-fill); } .ray.warn { stroke: var(--ochre); } .zone.warn { fill: var(--ochre-fill); } .ray.bad { stroke: var(--cinnabar); } .zone.bad { fill: var(--cinnabar); }
 .gap { stroke: var(--cinnabar); stroke-width: 2; stroke-dasharray: 3 2; } .gap-end { fill: var(--cinnabar); }
-text { fill: var(--ink-1); font-size: 11.500px; font-weight: 600; paint-order: stroke; stroke: var(--paper-1); stroke-width: 3px; }
+text { fill: var(--ink-1); font-size: 11.500px; font-weight: 600; paint-order: stroke; stroke: #0b1114; stroke-width: 3px; }
 p { margin: 0; font-size: 13.500px; line-height: 1.55; } p.good { color: var(--malachite); } p.warn { color: var(--ochre); } p.bad { color: var(--cinnabar); }
-button { margin-left: 8px; padding: 2px 10px; border: 0; border-radius: 5px; background: var(--azurite); color: #fff; font-size: 13px; font-weight: 600; } button:hover { background: var(--azurite-deep); }
+button { margin-left: 8px; padding: 2px 10px; border: 0; border-radius: 5px; background: var(--azurite); color: var(--accent-ink); font-size: 13px; font-weight: 700; } button:hover { background: var(--azurite-deep); }
 </style>

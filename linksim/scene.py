@@ -29,7 +29,11 @@ def events() -> dict:
 
 
 class Scene:
-    def __init__(self, disaster: str, seed: int = 20):
+    """``solved=False`` gives the untouched place, as the hazard solver needs it."""
+
+    SITES = SITES
+
+    def __init__(self, disaster: str, seed: int = 20, solved: bool = True):
         if disaster not in DISASTERS:
             raise ValueError(f"unknown disaster: {disaster}")
         with np.load(SITES / f"{disaster}.npz") as f:
@@ -38,36 +42,28 @@ class Scene:
             self.rings, self.offsets = f["rings"], f["offsets"]
             raw, self.trees = f["buildings"], f["trees"]
             self.info = json.loads(f["info"].tobytes().decode())
+            side = self.heightmap.shape[0]
+            self.lake = np.unpackbits(f["lake"])[: side * side].reshape(side, side).astype(bool)  # permanent open water
         self.disaster, self.seed, self.size = disaster, seed, float(self.info["size"])
         self.origin, self.step = -0.7 * self.size, 2.4 * self.size / (self.heightmap.shape[0] - 1)
-        self.water_level, self.flood_level = self.info["water_level"], self.info["flood_level"]
+        self.water_level = self.info["water_level"]
         self.landmarks, self.mud = self.info["landmarks"], self.info["mud"]
         self.event = events()[disaster]
         self.dsm_step = self.size / self.footprint.shape[0]
-        self._damage(raw)
+        states = np.zeros(len(raw), np.uint8)
+        if solved:
+            with np.load(SITES / f"{disaster}_event.npz") as f:
+                states = f["states"]
+        #: columns: x, y, length, depth, height, style, damage state 0-4, base; ``intact`` keeps the height before the event
+        self.intact = raw[:, 4].astype(np.float32)
+        height = np.where(states == 4, np.minimum(raw[:, 4] * 0.32, 7.0), raw[:, 4])
+        self.buildings = np.c_[raw[:, :4], height, raw[:, 5], states, raw[:, 6]].astype(np.float32)
         axis = (np.arange(self.footprint.shape[0]) + 0.5) * self.dsm_step
         terrain = self.ground(*np.meshgrid(axis, axis)).astype(np.float32)
         tops = np.concatenate([[-1e3], self.buildings[:, 7] + self.buildings[:, 4]]).astype(np.float32)
         self.dsm = np.maximum(terrain, tops[self.footprint])
         self.stream = self._streams()
         self._graph = None
-
-    def _damage(self, raw):
-        """Columns: x, y, length, depth, height, style, damage 0-1, base."""
-        rng, n = np.random.default_rng(self.seed), len(raw)
-        damage, style = np.zeros(n), raw[:, 5]
-        if self.disaster == "earthquake":
-            damage = rng.choice([0.0, 0.35, 0.8], n, p=[0.62, 0.28, 0.10])
-        elif self.disaster == "typhoon":
-            damage = np.where(np.isin(style, (HOUSE, INDUSTRIAL)) & (rng.random(n) < 0.3), 0.35, 0.0)
-        elif self.disaster == "flood":
-            damage = np.where(raw[:, 6] < self.flood_level, 0.35, 0.0)
-        elif self.mud:
-            path = np.array(self.mud)
-            near = np.min(np.hypot(raw[:, 0, None] - path[None, :, 0], raw[:, 1, None] - path[None, :, 1]) / path[None, :, 2], axis=1)
-            damage = np.where(near < 0.9, 0.8, np.where(near < 1.4, 0.35, 0.0))
-        height = np.where(damage > 0.5, raw[:, 4] * 0.42, raw[:, 4])
-        self.buildings = np.c_[raw[:, :4], height, style, damage, raw[:, 6]].astype(np.float32)
 
     def _streams(self):
         """Raster of mapped rivers, which have no open sheet of water in the terrain."""
@@ -105,9 +101,14 @@ class Scene:
         """Index of the building at a point, -1 outside."""
         return self.footprint[self._cell(x, y)].astype(int) - 1
 
+    def is_open_water(self, x, y):
+        """Permanent sea or lake."""
+        n = self.lake.shape[0]
+        i, j = (np.clip(np.round((np.asarray(v, float) - self.origin) / self.step).astype(int), 0, n - 1) for v in (x, y))
+        return self.lake[j, i]
+
     def is_water(self, x, y):
-        sheet = np.zeros(np.shape(x), bool) if self.water_level is None else self.ground(x, y) < self.water_level
-        return sheet | self.stream[self._cell(x, y)]
+        return self.is_open_water(x, y) | self.stream[self._cell(x, y)]
 
     def dry(self, x, y):
         """The point itself, or the nearest dry one."""
@@ -165,19 +166,31 @@ class Scene:
         k = int(np.hypot(points[:, 0] - x, points[:, 1] - y).argmin())
         return (float(points[k, 0]), float(points[k, 1])), tuple(edges[k, 0].tolist()), tuple(edges[k, 1].tolist())
 
-    def drive(self, start, goal):
-        """Way points along the real streets; a straight line where the map has none."""
-        graph, _ = self._streets()
+    def drive(self, start, goal, closed=None):
+        """Way points along the real streets; a straight line where the map has none.
+
+        ``closed`` maps points to True where a street cannot be used, for instance because it is under water."""
+        graph, edges = self._streets()
+        shut = set()
+        if closed is not None and len(edges):
+            middle = edges.mean(1)
+            for (a, b), bad in zip(edges, closed(middle[:, 0], middle[:, 1])):
+                if bad:
+                    shut |= {(tuple(a), tuple(b)), (tuple(b), tuple(a))}
         first, last = self.nearest_street(*start), self.nearest_street(*goal)
         if first is None or last is None or math.dist(start, goal) < 60:
             return [tuple(goal)]
         goals = {n: math.dist(n, last[0]) for n in last[1:]}
-        queue = [(math.dist(n, first[0]), n, None) for n in first[1:]]
+        count = 0  # breaks ties, so that nodes are never compared with None
+        queue = []
+        for n in first[1:]:
+            count += 1
+            queue.append((math.dist(n, first[0]), count, n, None))
         heapq.heapify(queue)
         came = {}
         found = None
         while queue:
-            cost, node, parent = heapq.heappop(queue)
+            cost, _, node, parent = heapq.heappop(queue)
             if node in came:
                 continue
             came[node] = parent
@@ -186,7 +199,8 @@ class Scene:
                 break
             for other, length in graph.get(node, []):
                 if other not in came:
-                    heapq.heappush(queue, (cost + length, other, node))
+                    count += 1
+                    heapq.heappush(queue, (cost + length * (40.0 if (node, other) in shut else 1.0), count, other, node))
         if found is None:
             return [tuple(goal)]
         way = []
@@ -205,16 +219,30 @@ class Scene:
             return {"points": pack(np.clip(points, 0, 3276), 10), "offsets": np.cumsum([0] + [len(i["p"]) for i in items]).tolist()}
 
         i, b = self.info, self.buildings
+        with np.load(SITES / f"{self.disaster}_event.npz") as f:
+            onset = f["onset"]
         return {
             "disaster": self.disaster, "disaster_label": DISASTERS[self.disaster], "size": self.size, "seed": self.seed, "place": i["place"], "lat": i["lat"], "lon": i["lon"], "datum": i["datum"], "stats": i["stats"], "sources": i["sources"],
-            "event": self.event, "water_level": self.water_level, "flood_level": self.flood_level, "mud": self.mud, "landmarks": self.landmarks,
+            "event": {k: v for k, v in self.event.items() if k != "hazard"}, "water_level": self.water_level, "landmarks": self.landmarks, "dike": i.get("dike"), "breach": i.get("breach"),
+            "lake": base64.b64encode(np.packbits(self.lake).tobytes()).decode() if self.water_level is not None else None,
             "terrain": {"n": int(self.heightmap.shape[0]), "origin": self.origin, "step": self.step, "scale": 10, "data": pack(self.heightmap, 10)},
             "buildings": {"count": len(b), "points": base64.b64encode(self.rings.astype("<i2").tobytes()).decode(), "offsets": base64.b64encode(self.offsets.astype("<i4").tobytes()).decode(),
-                          "attributes": pack(b[:, [0, 1, 4, 7]], 10), "style": b[:, 5].astype(int).tolist(), "damage": np.round(b[:, 6], 2).tolist()},
-            "roads": {**shapes(i["roads"]), "width": [r["w"] for r in i["roads"]], "class": [r["c"] for r in i["roads"]]},
+                          "attributes": pack(np.c_[b[:, :2], self.intact, b[:, 7]], 10), "style": b[:, 5].astype(int).tolist(), "state": b[:, 6].astype(int).tolist(), "onset": np.where(b[:, 6] > 0, np.minimum(onset, 9e8), -1).round(1).tolist()},
+            "roads": {**shapes(i["roads"]), "width": [r["w"] for r in i["roads"]], "class": [r["c"] for r in i["roads"]], "bridge": [r["b"] for r in i["roads"]]},
             "areas": {**shapes(i["areas"]), "kind": [a["k"] for a in i["areas"]]}, "rivers": {**shapes(i["rivers"]), "width": [r["w"] for r in i["rivers"]]},
             "trees": {"count": len(self.trees), "scale": 5, "data": pack(self.trees, 5)},
         }
+
+
+@lru_cache(maxsize=2)
+def surroundings(disaster: str) -> dict:
+    """Terrain, open water and skyline of the 24 km around a site.  Only the picture uses them."""
+    if disaster not in DISASTERS:
+        raise ValueError(f"unknown disaster: {disaster}")
+    encode = lambda a: base64.b64encode(a.tobytes()).decode()
+    with np.load(SITES / f"{disaster}_around.npz") as f:
+        return {"span": float(f["span"]), "terrain": {"n": int(f["terrain"].shape[0]), "data": encode(f["terrain"].astype("<i2"))}, "water": {"n": int(f["water_n"]), "data": encode(f["water"])},
+                "skyline": {"n": int(f["skyline"].shape[0]), "block": float(f["block"]), "data": encode(f["skyline"])}}
 
 
 @lru_cache(maxsize=5)

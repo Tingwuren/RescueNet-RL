@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,7 @@ class DisasterScenario:
     damage_rate: Optional[float] = None
     offline_rate: Optional[float] = None
     candidate_locations: Optional[List[Tuple[int, int]]] = None
+    residual_sites: Optional[List[Dict[str, Any]]] = None
 
     def get_reward_profile(self, key: Optional[str] = None) -> "RewardProfile":
         """Return reward profile by key or fallback to scenario default."""
@@ -124,6 +126,54 @@ class RewardProfile:
     bandwidth_cost_weight: float
 
 
+MEASURED_PATH = Path(__file__).with_name("measured_profiles.json")
+MEASURED_SITE = {"typhoon": "typhoon", "super_typhoon": "typhoon", "flood": "flood", "rainstorm": "rainstorm", "extreme_rainstorm": "rainstorm",
+                 "earthquake": "earthquake", "destructive_earthquake": "earthquake", "debris_flow": "debris_flow"}
+
+
+def resource_profile() -> str:
+    """``measured`` (default) or ``legacy``, which reproduces results published before the parameters were calibrated."""
+    return "legacy" if os.environ.get("RESOURCE_PROFILE", "").strip().lower() == "legacy" else "measured"
+
+
+def apply_measured_profile(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Replace assumed radii, capacities and seat limits by those derived with ``python -m linksim.resources``.
+
+    Time series keep their shape: every value is scaled by measured / assumed peak of its mode.
+    """
+    if resource_profile() == "legacy" or not MEASURED_PATH.exists():
+        return data
+    measured = json.loads(MEASURED_PATH.read_text(encoding="utf-8"))
+    kind = str(data.get("disaster_type") or "").lower()
+    site = MEASURED_SITE.get(kind) or next((v for k, v in MEASURED_SITE.items() if k in f"{kind} {data.get('name', '')}".lower()), None)
+    table = measured["sites"].get(site or "")
+    if not table:
+        return data
+    data = deepcopy(data)
+    grid = data.get("region_grid") or {}
+    cells = max(int(grid.get("rows") or 0), int(grid.get("cols") or 0), int(data.get("grid_size") or 1))
+    metres = measured["area_m"] / cells
+    scale: Dict[str, float] = {}
+    for mode, profile in data.get("mode_profiles", {}).items():
+        real = table.get(mode)
+        if not real:
+            continue
+        scale[mode] = real["capacity_mbps"] / max(float(profile.get("max_bandwidth") or 0.0), 1e-9)
+        profile.update(coverage_radius=round(real["radius_m"] / metres, 2), max_bandwidth=real["capacity_mbps"], min_service_mbps=measured["min_service_mbps"])
+    for step in data.get("time_series", []):
+        for mode, metric in (step.get("mode_metrics") or {}).items():
+            if mode in scale and isinstance(metric, dict) and "available_bandwidth" in metric:
+                metric["available_bandwidth"] = float(metric["available_bandwidth"]) * scale[mode]
+    for station in data.get("base_stations", {}).values():
+        real = [table[m] for m in station.get("supported_modes", []) if m in table]
+        if real:
+            station["max_throughput"] = max(r["capacity_mbps"] for r in real)
+            station["max_users"] = max(r["max_users"] for r in real)
+    data["resource_profile"] = f"measured:{site}"
+    data["residual_sites"] = measured.get("residual", {}).get(site, [])
+    return data
+
+
 class ResourceDataset:
     """Loads and validates the multi-mode disaster communication dataset."""
 
@@ -160,6 +210,7 @@ class ResourceDataset:
         return self._scenarios[name]
 
     def _parse_scenario(self, data: Dict) -> DisasterScenario:
+        data = apply_measured_profile(data)
         comm_modes = data.get("communication_modes", [])
         if len(comm_modes) < self.MIN_COMM_MODES:
             raise ValueError(
@@ -204,6 +255,7 @@ class ResourceDataset:
                 for item in data.get("candidate_locations", [])
                 if isinstance(item, (list, tuple)) and len(item) >= 2
             ] or None,
+            residual_sites=data.get("residual_sites"),
         )
 
     def _add_missing_severity_levels(self) -> None:
