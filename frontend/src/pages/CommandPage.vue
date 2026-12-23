@@ -379,7 +379,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .command { position: absolute; inset: 0; overflow: hidden; background: #0a0e10; }
 canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; outline-offset: -3px; touch-action: none; }
-.command::after { content: ""; position: absolute; inset: auto 0 0; z-index: 2; height: 300px; background: linear-gradient(transparent, rgba(5, 8, 10, .34) 38%, rgba(5, 8, 10, .74)); pointer-events: none; } .boarded::after { height: 90px; }
+.command::after { content: ""; position: absolute; inset: auto 0 0; z-index: 2; height: 300px; background: linear-gradient(transparent, rgba(5, 8, 10, .2) 40%, rgba(5, 8, 10, .4)); pointer-events: none; } .boarded::after { height: 90px; }
 .labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .command__top { position: absolute; inset: var(--nav) 0 auto; z-index: 3; }
 .side { position: absolute; right: 0; top: calc(var(--nav) + 66px); bottom: 0; z-index: 4; display: grid; grid-template-rows: minmax(150px, 41%) minmax(0, 1fr); width: 336px; background: var(--glass); backdrop-filter: blur(16px) saturate(1.15); border-left: 1px solid var(--line-soft); }
@@ -404,5 +404,6 @@ canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%
 .toast { position: absolute; left: 50%; top: calc(var(--nav) + 84px); z-index: 8; margin: 0; padding: 9px 20px; transform: translateX(-50%); border-left: 3px solid var(--azurite); border-radius: 3px; background: rgba(9, 14, 17, .92); font-size: 14.500px; } .toast.bad { border-color: var(--cinnabar); } .toast.good { border-color: var(--malachite); }
 .wait { position: absolute; inset: 0; z-index: 7; display: grid; place-content: center; justify-items: center; gap: 16px; background: #0a0e10; text-align: center; } .wait p { max-width: 460px; margin: 0; color: var(--ink-2); font-size: 15px; } .wait img { animation: breathe 2.200s ease-in-out infinite; } .wait button { padding: 7px 20px; border: 0; border-radius: 4px; background: var(--azurite); color: var(--accent-ink); font-weight: 700; }
 @keyframes breathe { 50% { opacity: .4; } }
+@media (max-width: 1500px) { .legend { display: none; } .news { max-width: 480px; } }
 @media (max-width: 1000px) { .side { position: static; } .command { overflow: auto; } canvas, .labels { height: 68vh; } .side { width: 100%; margin-top: 68vh; } .deck, .views, .news { display: none; } }
 </style>
