@@ -40,6 +40,20 @@ def conditions():
     ]
 
 
+def fresh_conditions():
+    """Links for the registered retest; none of them had been measured when the engine was corrected."""
+    rng = np.random.default_rng(97)
+    edge, relay = 4.0, 7.5  # dB
+    leo, heavy, storm = radio.satellite("leo", 45.0, rng), radio.satellite("geo", 22.0, rng, 46.0), radio.satellite("geo", 27.0, rng, 46.0)
+    return [
+        {"key": "edge", "label": "5G 小区边缘", "rate": 3.0, "rtt": CELL_RTT, "loss": float(radio.packet_error(edge))},
+        {"key": "hops", "label": "Mesh 两跳", "rate": float(radio.mesh_rate(relay)) / 2, "rtt": 4 * 3.5, "loss": 1 - (1 - float(radio.packet_error(relay))) ** 2},
+        {"key": "leor", "label": "Ku 低轨卫星（大雨）", "rate": leo["up"], "rtt": 2 * leo["latency"], "loss": leo["error"]},
+        {"key": "geoh", "label": "Ka 静止轨道卫星（大雨）", "rate": heavy["up"], "rtt": 2 * heavy["latency"], "loss": heavy["error"]},
+        {"key": "geos", "label": "Ka 静止轨道卫星（暴雨前沿）", "rate": storm["up"], "rtt": 2 * storm["latency"], "loss": storm["error"]},
+    ]
+
+
 def predict(c):
     slow = c["key"] == "hf"
     return {"goodput": udp_goodput(c["rate"], c["loss"], 200) if slow else tcp_goodput(c["rate"], c["rtt"], c["loss"]), "rtt": idle_rtt(c["rtt"], c["rate"]), "loss": c["loss"]}
@@ -84,11 +98,11 @@ def ns3(c, copy=0):
     return json.loads(done.stdout) if done.returncode == 0 else {"error": done.stderr[-300:]}
 
 
-def main():
+def main(retest=False):
     if not available():
         raise RuntimeError("需要 root 或 CAP_NET_ADMIN 权限以创建网络命名空间")
     limits = PROTOCOL["tests"]["stack_in_loop"]["criteria"]
-    links = conditions()
+    links = fresh_conditions() if retest else conditions()
     predictions = [predict(c) for c in links]
     with cf.ThreadPoolExecutor(32) as pool:
         real = [[pool.submit(measure, c, i) for i in range(repeats(c))] for c in links]
@@ -105,11 +119,14 @@ def main():
         rows.append({**c, "engine": p, "kernel": m, "ns3": s, "metrics": metrics, "checks": checks, "passed": all(x["passed"] for x in checks)})
         print(("PASS" if rows[-1]["passed"] else "FAIL"), c["key"], {k: round(c[k], 4) for k in ("rate", "rtt", "loss")}, "engine", {k: round(v, 4) for k, v in p.items()},
               "kernel", {k: round(v, 4) if isinstance(v, float) else v for k, v in m.items() if k != "slices"}, "ns3", s, metrics)
-    history = json.loads(OUT.read_text(encoding="utf-8")).get("history", []) if OUT.exists() else []
-    payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "kernel": Path("/proc/sys/kernel/osrelease").read_text().strip(), "rows": rows, "passed": all(r["passed"] for r in rows), "history": history}
+    stored = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "kernel": Path("/proc/sys/kernel/osrelease").read_text().strip(), "rows": rows, "passed": all(r["passed"] for r in rows)}
+    payload = {**stored, "retest": payload} if retest else {**payload, "retest": stored.get("retest")}
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return payload
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    main("retest" in sys.argv[1:])

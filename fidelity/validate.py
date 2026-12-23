@@ -1,6 +1,7 @@
 """Score the calibrated models on the held-out measurements.
 
     python -m fidelity.validate          # writes fidelity/results/field.json
+    python -m fidelity.validate 3        # one round only
 
 Every test reports the simulation error next to the *measurement ceiling*: how well
 the calibration measurements themselves predict the held-out ones.  A model cannot
@@ -17,6 +18,7 @@ import numpy as np
 
 from linksim import ENGINE_VERSION, links
 
+from . import site
 from .common import PROTOCOL, bootstrap, fit, hf_predict, ks_distance, load, rmse, split
 
 OUT = Path(__file__).with_name("results") / "field.json"
@@ -44,7 +46,7 @@ def quantile_curve(measured, simulated):
 
 
 def judge(key, metrics, **extra):
-    spec = PROTOCOL["tests"].get(key) or PROTOCOL["second_round"]["tests"][key]
+    spec = next(group[key] for group in (PROTOCOL["tests"], PROTOCOL["second_round"]["tests"], PROTOCOL["third_round"]["tests"]) if key in group)
     checks = [{"metric": name, "value": metrics[name], "limit": limit, "passed": bool(abs(metrics[name]) <= limit)}
               for name, limit in spec["criteria"].items()]
     return {"key": key, "label": spec["label"], "mode": spec["mode"], "unit": spec["unit"], "calibration": spec["calibration"],
@@ -241,20 +243,85 @@ def satellite_latency_fleet():
                  share_within_limits=r3(share), chart={"kind": "cdf", "x": "往返时延 / ms", "y": "累计概率"}, quantiles=quantile_curve(measured, simulated))
 
 
+# -- round three: calibration sampled along the way, data never read before registration --------
+
+PLACES = {"drive": "高速行车", "static": "静止"}
+DIRECTIONS = {"rtt": "", "down": "下行", "up": "上行"}
+
+
+def _stretch(d, kind, link, place, rng):
+    """Calibrate on the first minute of every five, predict the other four."""
+    m = (d["kind"] == kind) & (d["link"] == link) & (d["place"] == place)
+    t, value, snr = d["t"][m], d["value"][m], d["snr_db"][m]
+    cal = (t % 300) < 60
+    if kind == "rtt":
+        fitter, law = (site.fit_cellular_rtt, links.cellular_rtt_law) if link == "cellular" else (site.fit_leo_rtt, links.leo_rtt_law)
+        params = fitter(value[cal])
+        x, c = law(params)
+        simulated = np.interp(rng.random(20000), c, x)
+    elif link == "cellular":
+        known = np.isfinite(snr)
+        params = site.fit_cellular_rate(value[cal & known], snr[cal & known])
+        simulated = links.cellular_rate(rng.random(int((~cal & known).sum()) * 8), np.tile(snr[~cal & known], 8), params)
+    else:
+        params = site.fit_leo_rate(value[cal])
+        simulated = links.leo_rate(rng.random(20000), params)
+    measured = value[~cal]
+    metrics = _compare(simulated, measured)
+    return {"name": f"{PLACES[place]}{DIRECTIONS[kind]}", "n": len(measured), "calibration_n": int(cal.sum()), "params": {k: r3(v) for k, v in params.items()}, "metrics": metrics,
+            "ceiling": r3(ks_distance(value[cal], measured)), "measured": [r3(v) for v in np.percentile(measured, (50, 90))], "simulated": [r3(v) for v in np.percentile(simulated, (50, 90))], "quantiles": quantile_curve(measured, simulated)}
+
+
+def _jutland(key, kinds, link, data=None):
+    d, rng = load("jutland") if data is None else data, np.random.default_rng(31)
+    parts = [_stretch(d, kind, link, place, rng) for kind in kinds for place in PLACES]
+    limits = PROTOCOL["third_round"]["tests"][key]["criteria"]
+    for p in parts:
+        p["passed"] = all(abs(p["metrics"][k]) <= v for k, v in limits.items())
+    unit = "往返时延 / ms" if kinds == ("rtt",) else "吞吐 / Mbps"
+    return judge(key, _worst(parts), n=sum(p["n"] for p in parts), groups=len(parts), ceiling=max(p["ceiling"] for p in parts), parts=parts, chart={"kind": "cdf", "x": unit, "y": "累计概率"}, quantiles=parts[0]["quantiles"])
+
+
+def cellular_latency_jutland(data=None):
+    return _jutland("cellular_latency_jutland", ("rtt",), "cellular", data)
+
+
+def satellite_latency_jutland(data=None):
+    return _jutland("satellite_latency_jutland", ("rtt",), "satellite", data)
+
+
+def cellular_rate_jutland(data=None):
+    return _jutland("cellular_rate_jutland", ("down", "up"), "cellular", data)
+
+
+def satellite_rate_jutland(data=None):
+    return _jutland("satellite_rate_jutland", ("down", "up"), "satellite", data)
+
+
+ROUND_THREE = (cellular_latency_jutland, satellite_latency_jutland, cellular_rate_jutland, satellite_rate_jutland)
 ROUND_TWO = (cellular_latency_site, satellite_latency_site, satellite_latency_fleet)
 TESTS = (cellular_coverage, cellular_adaptation, cellular_latency, wifi_signal, satellite_latency, shortwave_snr)
 
 
-def main():
-    results = [{**test(), "round": 1} for test in TESTS] + [{**test(), "round": 2} for test in ROUND_TWO]
+def main(rounds=(1, 2, 3)):
+    """Each round is scored once; earlier rounds are kept from the stored file unless asked for again."""
+    kept = json.loads(OUT.read_text(encoding="utf-8"))["tests"] if OUT.exists() else []
+    results = [t for t in kept if t["round"] not in rounds]
+    for number, tests in ((1, TESTS), (2, ROUND_TWO), (3, ROUND_THREE)):
+        results += [{**test(), "round": number, "scored": time.strftime("%Y-%m-%d %H:%M:%S")} for test in tests] if number in rounds else []
+    results.sort(key=lambda r: r["round"])
     payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "protocol_version": PROTOCOL["version"], "tests": results}
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for r in results:
-        print(("PASS" if r["passed"] else "FAIL"), r["key"], f"n={r['n']}", r["metrics"], "ceiling", r["ceiling"], r.get("interval", ""), r.get("by_region", ""),
-              [(p["name"], p["metrics"], p["measured"], p["simulated"]) for p in r.get("parts", [])], r.get("share_within_limits", ""))
+        if r["round"] in rounds:
+            print(("PASS" if r["passed"] else "FAIL"), r["key"], f"n={r['n']}", r["metrics"], "ceiling", r["ceiling"], r.get("interval", ""), r.get("by_region", ""), r.get("share_within_limits", ""))
+            for p in r.get("parts", []):
+                print("    ", "" if "passed" not in p else "ok  " if p["passed"] else "MISS", p["name"], p["n"], p["metrics"], "ceiling", p["ceiling"], p["measured"], p["simulated"], p["params"])
     return payload
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+
+    main(tuple(int(v) for v in sys.argv[1:]) or (1, 2, 3))

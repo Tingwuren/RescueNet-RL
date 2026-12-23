@@ -24,6 +24,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import numpy as np
+
 HERE = Path(__file__).resolve().parent
 CACHE, DATA = HERE / ".cache", HERE / "data"
 ZENODO = "https://zenodo.org/api/records"
@@ -230,6 +232,43 @@ def rtt_rural():
             "url": "https://doi.org/10.5281/zenodo.14620779", "licence": "CC BY-SA 4.0", "authors": "Aalborg University, COMMECT"}
 
 
+def _matlab_tables(blob):
+    """Columns of every MATLAB table in a .mat file, in stored order.  Tables sit in the object section of the file."""
+    import scipy.io
+
+    main = scipy.io.loadmat(io.BytesIO(blob))["__function_workspace__"].tobytes()
+    end = 16 + int.from_bytes(main[12:16], "little")
+    inner = scipy.io.loadmat(io.BytesIO(b"MATLAB 5.0 MAT-file".ljust(124, b" ") + main[:4] + main[8:end]))["__function_workspace__"]
+    cells = [c for c in inner["MCOS"][0, 0]["arr"].ravel()] if inner["MCOS"][0, 0].dtype.names else inner["MCOS"][0, 0].ravel()
+    clock = None
+    for cell in cells:
+        if cell.dtype == float and cell.size > 100:
+            clock = cell.ravel()
+        elif cell.dtype == object and cell.size >= 4 and cell.ravel()[0].dtype.kind == "u" and clock is not None:
+            yield clock / 1000.0, [c.ravel().astype(float) for c in cell.ravel()[1:]]
+
+
+def jutland():
+    """5G and LEO round trips and throughput on a Danish motorway and at a fixed point.  Positions are dropped."""
+    from .site import clean
+
+    path = download(f"{ZENODO}/16919305/files/dataset.zip/content", "mobility/mobility.zip")
+    rows = []
+    with zipfile.ZipFile(path) as zf:
+        for member, kind in (("latency_data.mat", "rtt"), ("downlink_data.mat", "down"), ("uplink_data.mat", "up")):
+            order = [("cellular", "drive"), ("cellular", "static"), ("satellite", "drive"), ("satellite", "static")]
+            for (link, place), (t, columns) in zip(order, _matlab_tables(zf.read(member)), strict=True):
+                value = columns[2]
+                snr = columns[6] if link == "cellular" else np.full(len(t), np.nan)
+                t, value, snr = clean(t, value, snr)
+                value = value * (1000.0 if np.median(value) < 1 else 1.0) if kind == "rtt" else value / 1e6
+                step = 4 if kind == "rtt" else 1
+                rows += [[kind, link, place, _num(a, 1), _num(b, 2), _num(c, 1) if np.isfinite(c) else ""] for a, b, c in zip((t - t[0])[::step], value[::step], snr[::step])]
+    n = write_rows("jutland", ["kind", "link", "place", "t", "value", "snr_db"], rows)
+    return {"records": n, "sha256": sha256(path), "title": "5G and LEO latency and throughput on a motorway across Jutland, 2025",
+            "url": "https://doi.org/10.5281/zenodo.16919305", "licence": "CC BY-SA 4.0", "authors": "Aalborg University, COMMECT"}
+
+
 def wifi_esp32():
     """Mean RSSI against surveyed distance, outdoor 20 MHz and 40 MHz runs."""
     import scipy.io  # only needed to rebuild the extract, not to run the tests
@@ -246,7 +285,7 @@ def wifi_esp32():
 
 
 SOURCES = {"cellular_chongqing": cellular_chongqing, "cqi_valencia": cqi_valencia, "rtt_malaga": rtt_malaga, "hf_wspr": hf_wspr,
-           "leo_atlas": leo_atlas, "leo_atlas_v2": leo_atlas_v2, "rtt_rural": rtt_rural, "wifi_esp32": wifi_esp32}
+           "leo_atlas": leo_atlas, "leo_atlas_v2": leo_atlas_v2, "rtt_rural": rtt_rural, "wifi_esp32": wifi_esp32, "jutland": jutland}
 
 
 def main(names):
