@@ -6,7 +6,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { Ground, decodeInt16, decodeRaw16, decodeUint16, decodeUint8 } from "./geo.js";
 import { createDevice, forgetPaint } from "./devices.js";
-import { loadMaterials, loadSatellite } from "./render/assets.js";
+import { loadMaterials, loadSatellite, loadSky } from "./render/assets.js";
 import { Atmosphere, moodOf } from "./render/atmosphere.js";
 import { buildCity, buildSkyline } from "./render/city.js";
 import { buildBoulders, buildLamps, buildRoofKit, buildRubble } from "./render/clutter.js";
@@ -56,18 +56,51 @@ class LineSet {
 const place = (hex) => new THREE.Color(hex);
 const quiet = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const breathe = () => new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); });
+
+/** One renderer per canvas for the life of the page, so switching places keeps textures and shaders on the card. */
+const renderers = new WeakMap();
+function rendererOf(canvas) {
+  let renderer = renderers.get(canvas);
+  if (renderer) return renderer;
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
+  renderer.debug.checkShaderErrors = Boolean(import.meta.env.DEV); // asking for the log would wait for every single shader
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the last pass of Picture encodes
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.info.autoReset = false;
+  renderers.set(canvas, renderer);
+  return renderer;
+}
+
+/** Steps down when the viewer's graphics card cannot hold the frame rate. */
+const LEVELS_OF_DETAIL = [
+  { ratio: 1.5, samples: 4, occlusion: true, feeds: 12 },
+  { ratio: 1, samples: 4, occlusion: true, feeds: 8 },
+  { ratio: 1, samples: 2, occlusion: false, feeds: 5 },
+  { ratio: 0.8, samples: 2, occlusion: false, feeds: 3 },
+  { ratio: 0.65, samples: 0, occlusion: false, feeds: 2 },
+];
+
 export class TwinScene {
   /** Loads what has to be fetched, then assembles the scene. */
   static async create(canvas, message, callbacks = {}, onStep = () => {}) {
     const payload = { ...message.scene, hazard: message.hazard };
     onStep("地表与建筑材质");
-    const [materials, satellite, around] = await Promise.all([loadMaterials(window.matchMedia("(max-width: 1100px)").matches ? 512 : 1024), loadSatellite(payload.disaster),
-      fetch(`${rescueApiBase}/twin/sites/${payload.disaster}/around`).then((r) => { if (!r.ok) throw new Error(`周边地形加载失败（${r.status}）`); return r.json(); })]);
-    onStep("天空与光照");
+    const renderer = rendererOf(canvas);
+    const mood = moodOf(payload.disaster);
+    const [materials, satellite, around, sky] = await Promise.all([loadMaterials(renderer), loadSatellite(payload.disaster),
+      fetch(`${rescueApiBase}/twin/sites/${payload.disaster}/around`).then((r) => { if (!r.ok) throw new Error(`周边地形加载失败（${r.status}）`); return r.json(); }), loadSky(mood.sky)]);
     const view = new TwinScene(canvas, payload, { materials, satellite, around }, callbacks);
-    await view.sky.load();
-    onStep("街区与地形");
+    onStep("天空与街区");
+    await breathe();
+    view.sky.load(sky);
     view.#assemble();
+    onStep("光影");
+    await breathe();
+    await renderer.compileAsync(view.scene, view.camera); // the driver works on all shaders side by side
     return view;
   }
 
@@ -81,13 +114,7 @@ export class TwinScene {
     this.ground = new Ground(payload);
     this.mood = moodOf(payload.disaster);
     this.clock = new THREE.Clock();
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
-    renderer.toneMapping = THREE.NoToneMapping;
-    renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the last pass of Picture encodes
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.info.autoReset = false;
+    const renderer = rendererOf(canvas);
     this.renderer = renderer;
     this.picture = new Picture(renderer, this.mood.exposure);
     this.scene = new THREE.Scene();
@@ -133,7 +160,7 @@ export class TwinScene {
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.07, maxPolarAngle: 1.53, minDistance: 25, maxDistance: payload.size * 1.9, zoomSpeed: 0.9, zoomToCursor: true });
-    this.controls.addEventListener("start", () => { this.flight = null; this.idle = 0; });
+    this.controls.addEventListener("start", () => { this.flight = null; this.following = false; });
     this.lines = {
       neighbour: new LineSet(scene, { linewidth: 1, opacity: 0.16, order: 5 }),
       spokes: new LineSet(scene, { linewidth: 1, opacity: 0.20, order: 5 }),
@@ -148,7 +175,6 @@ export class TwinScene {
     this.#beads();
     this.#markers();
     this.#pointer();
-    this.home();
   }
 
   /** Rocks at the toe of each slide, or riding on the debris flow. */
@@ -223,7 +249,6 @@ export class TwinScene {
 
   /** Water depth of every cell, and the event second it belongs to. */
   setHazard({ clock, depth }, instant) {
-    const first = this.flood && !this.flood.ready;
     const rewound = clock < this.eventClock - 1;
     this.eventClock = clock;
     if (this.flood) { this.flood.set(depth, instant || rewound); this.flood.fresh = true; }
@@ -240,7 +265,6 @@ export class TwinScene {
     this.falling = true;
     if (this.payload.disaster === "earthquake") this.uniforms.uSlide.value = Math.min(Math.max((clock - 4) / 26, 0), 1);
     this.renderer.shadowMap.needsUpdate = true;
-    if (first) this.home(); // now it is known where the water stands
   }
 
   setUsers({ n, xy, level, serving, stations, rescuers, house }) {
@@ -423,78 +447,79 @@ export class TwinScene {
   }
 
   // -- camera -------------------------------------------------------------------
-  /** A low flight over the town, with the horizon in the picture and the worst-hit part in front. */
-  home(animate = false) {
-    const { half, size } = this.ground;
-    const { landmarks, disaster, breach, hazard } = this.payload;
-    const core = landmarks.find((m) => m.use === "command") || { x: half, y: half };
-    let aim = [core.x, core.y];
-    let bearing = { rainstorm: 205, typhoon: 250, flood: 300, earthquake: 160, debris_flow: 60 }[disaster];
-    let [reach, lift] = [520, 112];
-    if (disaster === "flood" && breach) { aim = [breach[0] - 330, breach[1] - 260]; [reach, lift] = [640, 120]; bearing = 215; }
-    if (disaster === "earthquake") [reach, lift] = [560, 150];
-    if (disaster === "typhoon") { // from the sea towards the waterfront nearest to the command post
-      const { n, origin, step } = this.payload.terrain;
-      const wet = (x, y) => this.payload.lakeMask[Math.round((y - origin) / step) * n + Math.round((x - origin) / step)] > 0;
-      let best = null;
-      for (let y = 500; y < size - 500; y += 40) for (let x = 400; x < size - 200; x += 20) {
-        if (wet(x, y) || !wet(x + 40, y)) continue;
-        let open = 0;
-        let houses = 0;
-        for (let s = 1; s < 26; s += 1) open += wet(x + s * 20, y) ? 1 : 0;
-        for (const b of this.city.userData.records) if (Math.hypot(b.x - x + 130, b.y - y) < 260) houses += Math.min(b.h, 60);
-        const score = open * 14 + houses * 0.12 - Math.hypot(x - core.x, y - core.y) * 0.12;
-        if (!best || score > best.score) best = { score, x, y };
-      }
-      if (best) aim = [best.x - 90, best.y];
-      bearing = 62;
-      [reach, lift] = [430, 48];
-    }
-    if (hazard.kind === "debris_flow") [reach, lift] = [520, 150];
-    if (this.flood?.ready && disaster === "debris_flow") {
-      const { n, cell, depth } = this.flood;
-      let sum = [0, 0, 0];
-      depth.forEach((d, k) => { if (d > 0.5) sum = [sum[0] + ((k % n) + 0.5) * cell, sum[1] + (Math.floor(k / n) + 0.5) * cell, sum[2] + 1]; });
-      if (sum[2]) aim = [sum[0] / sum[2], sum[1] / sum[2]];
-    }
-    if (this.flood?.ready && disaster === "rainstorm") { // look down the street that is worst under water
-      const { points, offsets, width } = this.streets;
-      let best = 0;
-      width.forEach((wide, r) => {
-        if (wide < 12) return;
-        for (let q = offsets[r]; q < offsets[r + 1] - 1; q += 1) {
-          const [ax, ay, bx, by] = points.subarray(q * 2, q * 2 + 4);
-          const long = Math.hypot(bx - ax, by - ay);
-          if (long < 20) continue;
-          const [ux, uy] = [(bx - ax) / long, (by - ay) / long];
-          const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
-          if (mx < 550 || my < 550 || mx > size - 550 || my > size - 550) continue;
-          let wet = 0;
-          for (let s = -240; s <= 260; s += 20) for (const side of [-30, 0, 30]) wet += Math.min(this.flood.at(mx + ux * s - uy * side, my + uy * s + ux * side).depth, 1.1) * (side ? 0.4 : 1);
-          if (wet > best) { best = wet; aim = [mx, my]; bearing = (Math.atan2(ux, uy) * 180) / Math.PI; }
-        }
-      });
-      [reach, lift] = [330, 62];
-    }
-    aim = aim.map((v) => Math.min(Math.max(v, 300), size - 300));
+  /** What the overview has to show: the command post, the base stations, and whatever is on its way or at work. */
+  #cast() {
+    const core = this.devices.get("CMD");
+    const near = [...this.devices.values()].filter((e) => e !== core && (e.data.kind === "macro" || (e.data.status !== "standby" && e.data.kind !== "core")))
+      .map((e) => ({ at: this.anchor(e.data.id), gap: Math.hypot(e.goal.x - core.goal.x, e.goal.z - core.goal.z) })).sort((a, b) => a.gap - b.gap);
+    // a station far out would push the camera away from everybody else
+    return near.filter((e, k) => k < 3 || e.gap < 1250).map((e) => e.at);
+  }
+
+  /** The command post stands in the middle of the free part of the screen, the stations around it fit into it. */
+  #overview() {
+    const target = this.anchor("CMD");
+    const cast = this.#cast();
+    const { records } = this.city.userData;
+    const { top, right, bottom, left } = this.margins;
+    const focal = this.height / 2 / Math.tan((LENS * Math.PI) / 360);
+    const [wide, high] = [Math.max(this.width - left - right, 200) * 0.45, Math.max(this.height - top - bottom, 200) * 0.41];
+    const mountains = this.payload.disaster === "earthquake" || this.payload.disaster === "debris_flow";
+    const pitch = mountains ? 0.56 : 0.44;
     let best = null;
-    const swing = disaster === "rainstorm" || disaster === "typhoon" ? 0 : 6;
-    for (let k = -swing; k <= swing; k += 1) { // turn a little if a hill stands in the way
-      const a = ((bearing + k * 14) * Math.PI) / 180;
-      const [ex, ey] = [aim[0] + Math.sin(a) * reach, aim[1] + Math.cos(a) * reach];
-      const eye = Math.max(this.ground.at(aim[0], aim[1]), 0) + lift;
+    for (let k = 0; k < 24; k += 1) {
+      const a = (k / 24) * Math.PI * 2;
+      const back = new THREE.Vector3(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), Math.cos(a) * Math.cos(pitch));
+      const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+      const up = new THREE.Vector3().crossVectors(back, side);
+      let far = 420;
+      for (const p of cast) { // smallest distance that brings this station inside the frame
+        const d = p.clone().sub(target);
+        const depth = d.dot(back);
+        far = Math.max(far, depth + (Math.abs(d.dot(side)) * focal) / wide, depth + (Math.abs(d.dot(up)) * focal) / high);
+      }
+      far = Math.min(far, 1700);
       let clear = 1e9;
-      for (let t = 0.1; t <= 1; t += 0.05) clear = Math.min(clear, this.ground.at(aim[0], aim[1]) + lift * t - this.ground.at(aim[0] + (ex - aim[0]) * t, aim[1] + (ey - aim[1]) * t));
-      const score = Math.min(clear, 45) - Math.abs(k) * 3;
-      if (!best || score > best.score) best = { score, ex, ey, eye };
+      for (let t = 0.06; t <= 1; t += 0.04) { const p = target.clone().addScaledVector(back, far * t); const g = this.ground.toWorld(p); clear = Math.min(clear, p.y - this.ground.at(g.x, g.y)); }
+      let hidden = 0;
+      const ground = this.ground.toWorld(target);
+      const [ux, uy] = [back.x / Math.cos(pitch), -back.z / Math.cos(pitch)];
+      for (const b of records) { const [dx, dy] = [b.x - ground.x, b.y - ground.y]; const along = dx * ux + dy * uy; if (along > 25 && along < 700 && Math.abs(dx * uy - dy * ux) < 22 && b.top > target.y + along * Math.tan(pitch) - 6) hidden += 1; }
+      const sun = this.sky.toSun ? this.sky.toSun.x * back.x + this.sky.toSun.z * back.z : 0; // light from the side or from behind the viewer
+      let blank = 0; // ground beyond the surveyed area carries no flood and no streets
+      for (const r of [250, 600, 1000]) for (const w of [-0.55, -0.25, 0.25, 0.55]) for (const way of [-1, 0.5]) { const p = this.ground.toWorld(target.clone().addScaledVector(back, way * r).addScaledVector(side, w * r)); if (p.x < 0 || p.y < 0 || p.x > this.payload.size || p.y > this.payload.size) blank += way < 0 ? 1 : 1.6; }
+      const score = -far - blank * (this.payload.disaster === "flood" ? 160 : 34) - Math.max(0, 40 - clear) * 40 - hidden * 260 + sun * 90;
+      if (!best || score > best.score) best = { score, eye: target.clone().addScaledVector(back, far) };
     }
-    const target = new THREE.Vector3(...this.ground.toScene(aim[0], aim[1], this.ground.at(...aim) + 14));
-    const eye = new THREE.Vector3(...this.ground.toScene(best.ex, best.ey, Math.max(best.eye, this.ground.at(best.ex, best.ey) + Math.min(lift, 60))));
-    if (animate) this.fly(eye, target);
-    else { this.camera.position.copy(eye); this.controls.target.copy(target); this.controls.update(); }
+    const g = this.ground.toWorld(best.eye);
+    best.eye.y = Math.max(best.eye.y, this.ground.at(g.x, g.y) + 45);
+    return [best.eye, target];
+  }
+
+  /** Back to the overview.  From here on the picture follows the operation until somebody takes the camera. */
+  home(animate = false) {
+    if (!this.devices.has("CMD")) return;
+    const [eye, target] = this.#overview();
+    this.following = true;
+    if (animate) this.fly(eye, target, 2.2);
+    else { this.flight = null; this.camera.position.copy(eye); this.controls.target.copy(target); this.controls.update(); }
+  }
+
+  /** Re-frames when the command post has left the middle or a working device has left the picture. */
+  #follow() {
+    if (!this.following || this.boarded || this.flight || !this.devices.has("CMD")) return;
+    const { top, right, bottom, left } = this.margins;
+    const inside = (p, slack) => p && p.x > left + slack && p.x < this.width - right - slack && p.y > top + slack && p.y < this.height - bottom - slack;
+    const middle = this.project(this.anchor("CMD"));
+    const off = !middle || Math.hypot(middle.x - (left + this.width - right) / 2, middle.y - (top + this.height - bottom) / 2) > 90;
+    const lost = this.#cast().filter((p) => !inside(this.project(p), 6)).length;
+    const count = this.#cast().length;
+    if (off || (lost && (lost !== this.lost || count !== this.castSize))) { const [eye, target] = this.#overview(); this.fly(eye, target, 2.6); }
+    [this.lost, this.castSize] = [lost, count];
   }
 
   top() {
+    this.following = false;
     const level = this.ground.at(this.ground.half, this.ground.half);
     this.fly(new THREE.Vector3(0, level + this.payload.size * 1.35, 1), new THREE.Vector3(0, level, 0));
   }
@@ -505,6 +530,7 @@ export class TwinScene {
     if (this.state) this.#network();
     const target = this.anchor(id);
     if (!target || !move) return;
+    this.following = false;
     const offset = this.camera.position.clone().sub(this.controls.target);
     const distance = THREE.MathUtils.clamp(offset.length(), 260, 620);
     offset.setLength(distance);
@@ -512,8 +538,8 @@ export class TwinScene {
     this.fly(target.clone().add(offset), target);
   }
 
-  fly(eye, target) {
-    this.flight = { from: [this.camera.position.clone(), this.controls.target.clone()], to: [eye, target], t: quiet() ? 1 : 0 };
+  fly(eye, target, seconds = 1.6) {
+    this.flight = { seconds, from: [this.camera.position.clone(), this.controls.target.clone()], to: [eye, target], t: quiet() ? 1 : 0 };
   }
 
   heading() {
@@ -681,11 +707,12 @@ export class TwinScene {
   resize(width, height) {
     if (!width || !height) return;
     Object.assign(this, { width, height });
-    this.fine ??= true;
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.6) * (this.lean || 1);
+    this.detail ??= 0;
+    const level = LEVELS_OF_DETAIL[this.detail];
+    const ratio = Math.min((window.devicePixelRatio || 1) * Math.min(level.ratio, 1), level.ratio);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
-    this.picture.resize(width, height, ratio, this.fine);
+    this.picture.resize(width, height, ratio, level.occlusion, level.samples);
     [this.people, this.pulses].forEach((p) => { p.material.uniforms.uScale.value = ratio; });
     this.#lens();
     Object.values(this.lines).forEach((l) => l.material.resolution.set(width, height));
@@ -708,12 +735,15 @@ export class TwinScene {
     cancelAnimationFrame(this.handle);
   }
 
-  /** Slow machines get fewer pixels and no occlusion pass instead of a stutter. */
   #govern(dt) {
-    this.slow = (this.slow ?? 0) * 0.97 + dt * 0.03;
+    if (dt >= 0.1) return; // a hidden tab or a hiccup says nothing about the card
+    this.slow = (this.slow ?? 0.016) * 0.96 + dt * 0.04;
     this.frames = (this.frames || 0) + 1;
-    if (this.frames < 90 || this.frames % 60) return;
-    if (this.slow > 0.036 && (this.lean || 1) > 0.55) { if (this.fine) this.fine = false; else this.lean = (this.lean || 1) * 0.82; this.resize(this.width, this.height); this.slow = 0.02; }
+    if (this.frames < 60 || this.slow < 0.0215 || this.detail >= LEVELS_OF_DETAIL.length - 1) return;
+    this.detail += 1;
+    this.frames = 0;
+    this.slow = 0.016;
+    this.resize(this.width, this.height);
   }
 
   #frame(dt) {
@@ -749,12 +779,13 @@ export class TwinScene {
     this.count = (this.count || 0) + 1;
     if (this.state && this.count % 2 === 0) this.#network();
     if (this.count % 14 === 0) this.#spokes();
+    if (this.count % 120 === 0) this.#follow();
     this.#flow(now);
     if (this.boarded) this.#aim(this.camera, this.boarded, 0);
     else {
       if (this.flight) {
         const f = this.flight;
-        f.t = Math.min(f.t + dt / 1.6, 1);
+        f.t = Math.min(f.t + dt / f.seconds, 1);
         const s = f.t * f.t * f.t * (f.t * (f.t * 6 - 15) + 10);
         this.camera.position.lerpVectors(f.from[0], f.to[0], s);
         this.controls.target.lerpVectors(f.from[1], f.to[1], s);
@@ -793,8 +824,7 @@ export class TwinScene {
 
   /** Reflections are refreshed while the view moves, and now and then when it rests. */
   #reflect() {
-    if (!this.mirror || !this.fine) { if (this.mirror) this.mirror.uniforms.uMirrorOn.value = 0.9; }
-    if (!this.mirror) return;
+    if (!this.mirror || (this.detail > 1 && this.count % 2)) return;
     const key = this.camera.matrixWorld.elements.map((v) => v.toFixed(2)).join();
     if (key === this.seen && this.count % 4) return;
     this.seen = key;
@@ -811,7 +841,7 @@ export class TwinScene {
   /** One on-board camera per frame at most, each at the frame rate its link can deliver. */
   #film(now) {
     if (!this.windows?.length) return;
-    const due = this.windows.filter((w) => !w.lost && now - (w.last || 0) > 1 / Math.max(w.fps || 8, 0.5)).sort((a, b) => (a.last || 0) - (b.last || 0))[0];
+    const due = this.windows.filter((w) => !w.lost && now - (w.last || 0) > 1 / Math.max(Math.min(w.fps || 8, LEVELS_OF_DETAIL[this.detail].feeds), 0.5)).sort((a, b) => (a.last || 0) - (b.last || 0))[0];
     if (!due) return;
     due.last = now;
     const hidden = [this.rain, this.signal.mesh, this.halo, this.spot, this.ghost, this.people, this.pulses, ...Object.values(this.lines).map((l) => l.mesh)].map((m) => [m, m.visible]);
@@ -868,7 +898,7 @@ export class TwinScene {
       (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m && !shared.has(m) && m.dispose?.());
     });
     forgetPaint();
-    this.renderer.dispose();
+    this.renderer.renderLists.dispose();
   }
 }
 

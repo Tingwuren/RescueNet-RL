@@ -59,11 +59,11 @@ export class Picture {
     return new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w)), Math.max(1, Math.floor(h)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...options });
   }
 
-  resize(width, height, ratio, fine) {
+  resize(width, height, ratio, fine, samples = 4) {
     this.#drop();
     const [w, h] = [Math.floor(width * ratio), Math.floor(height * ratio)];
     Object.assign(this, { width: w, height: h, ratio, fine });
-    this.frame = this.#target(w, h, { depthBuffer: true, samples: fine ? 4 : 0 });
+    this.frame = this.#target(w, h, { depthBuffer: true, samples });
     this.frame.depthTexture = new THREE.DepthTexture(this.frame.width, this.frame.height, THREE.UnsignedIntType);
     this.open = fine ? [0, 1].map(() => this.#target(w / 2, h / 2)) : null;
     this.glow = [2, 4, 8, 16, 32].map((d) => this.#target(w / d, h / d));

@@ -2592,13 +2592,23 @@ def _resolve_frontend_dist() -> Path:
     return project_root / configured
 
 
+class _Frontend(StaticFiles):
+    """Built files carry a hash in their name, so browsers may keep them; the page itself is always asked for again."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+        return response
+
+
 def _mount_frontend_static() -> None:
     frontend_dist = _resolve_frontend_dist()
     if not frontend_dist.exists():
         return
 
     # Keep API routes unchanged, and serve built frontend for root/static files.
-    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
+    app.mount("/", _Frontend(directory=frontend_dist, html=True), name="frontend")
 
 
 def _mount_ns3_native_static() -> None:

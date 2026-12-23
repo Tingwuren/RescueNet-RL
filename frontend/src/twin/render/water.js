@@ -172,9 +172,10 @@ export class FloodSheet {
     const texture = () => { const t = new THREE.DataTexture(new Float32Array(n * n * 4), n, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     this.maps = [texture(), texture()];
     this.uniforms = { uFrom: { value: this.maps[0] }, uTo: { value: this.maps[1] }, uBlend: { value: 1 }, uMud: { value: kind === "debris_flow" ? 1 : 0 }, uSilt: { value: new THREE.Color(kind === "flood" ? "#5a5140" : kind === "typhoon" ? "#5f5e50" : "#5f543f") } };
-    const mud = kind === "debris_flow";
-    const cells = mud ? 300 : 300;
-    const geometry = new THREE.PlaneGeometry(payload.size, payload.size, cells, cells).rotateX(-Math.PI / 2);
+    // the whole polder drowned, not only the surveyed corner: past the edge the outermost level carries on
+    const wide = kind === "flood" ? 2.3 : 1;
+    const cells = kind === "flood" ? 460 : 300;
+    const geometry = new THREE.PlaneGeometry(payload.size * wide, payload.size * wide, cells, cells).rotateX(-Math.PI / 2);
     const material = surfaceMaterial({ name: "flood", transparent: true, uniforms: { ...uniforms, ...this.uniforms, uTile: { value: SURFACE_SIZE } }, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
       vertexPars: "uniform sampler2D uFrom, uTo; uniform float uBlend, uSize, uMud, uTime; varying float vDeep;",
       vertex: `{ vec2 q = vec2(position.x, -position.z) / uSize + 0.5; vec4 s = mix(texture2D(uFrom, q), texture2D(uTo, q), uBlend); place.y = s.r; vDeep = s.g;

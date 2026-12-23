@@ -65,6 +65,7 @@ import { computed, markRaw, nextTick, onActivated, onBeforeUnmount, onDeactivate
 import { LEVELS, TwinScene } from "../twin/scene3d.js";
 import { clock, fixed, percent, rateText, useTwin } from "../twin/store.js";
 import { rescueApiBase } from "../utils/runtimeEndpoints";
+import { preload } from "../twin/render/assets.js";
 import mark from "../assets/icon.svg";
 import Gauges from "../twin/panels/Gauges.vue";
 import Fleet from "../twin/panels/Fleet.vue";
@@ -72,6 +73,7 @@ import Inspector from "../twin/panels/Inspector.vue";
 import Feeds from "../twin/panels/Feeds.vue";
 import Timeline from "../twin/panels/Timeline.vue";
 
+preload().catch(() => {}); // the scene reports the error when it needs them
 const twin = useTwin();
 const { scene, state, series, lanes, log, now, cursor, status, selected, notice, device, focus, nameOf, seek, select, command, ask, drive, say } = twin;
 const CALL = { macro: "铁塔", uav: "鸿雁", vehicle: "驿车", manpack: "行囊", wifi: "萤火", sat: "天枢", leo: "天梭", hf: "烽火", micro: "毫光" };
@@ -138,6 +140,7 @@ twin.on("scene", async (message) => {
     twin.replay();
     Object.entries(layers).forEach(([k, v]) => built.setLayer(k, v));
     built.focus(selected.value || "CMD", false);
+    built.home();
     if (live.value) built.start();
     ready.value = true;
   } catch (error) {
@@ -315,7 +318,9 @@ const paint = () => {
   const taken = [];
   const free = (x, y, w, h) => !blocked.some((r) => x + w / 2 > r[0] && x - w / 2 < r[2] && y > r[1] && y - h < r[3]) && !taken.some((r) => Math.abs(r[0] - x) < (r[2] + w) / 2 + 5 && y - h < r[1] && r[1] - r[3] < y);
   const put = (node, at, lift) => {
-    const [w, h] = [node.offsetWidth, node.offsetHeight];
+    const text = node.textContent; // measuring forces a layout, so only do it when the words change
+    if (node.known !== text) { node.known = text; node.box = [node.offsetWidth, node.offsetHeight]; }
+    const [w, h] = node.box;
     if (at) for (let k = 0; k < 3; k += 1) {
       const y = at.y - lift - k * 24;
       if (at.x > w / 2 + 6 && at.x < view.width - w / 2 - 6 && y > 20 && y < view.height && free(at.x, y, w, h)) {

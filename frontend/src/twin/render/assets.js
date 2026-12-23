@@ -25,34 +25,54 @@ async function bitmap(url) {
   return createImageBitmap(await reply.blob());
 }
 
-/** Two columns of square tiles become the layers of one array texture. */
-async function layers(url, srgb, side) {
-  const image = await bitmap(url);
-  const tile = image.width / 2;
-  const count = (image.height / tile) * 2;
-  const data = new Uint8Array(side * side * 4 * count);
-  const canvas = Object.assign(document.createElement("canvas"), { width: side, height: side });
-  const pen = canvas.getContext("2d", { willReadFrequently: true });
-  for (let k = 0; k < count; k += 1) {
-    pen.drawImage(image, (k % 2) * tile, Math.floor(k / 2) * tile, tile, tile, 0, 0, side, side);
-    data.set(pen.getImageData(0, 0, side, side).data, k * side * side * 4);
-  }
-  image.close();
-  const texture = new THREE.DataArrayTexture(data, side, side, count);
-  Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace, needsUpdate: true });
-  texture.onUpdate = () => { texture.image.data = new Uint8Array(0); texture.onUpdate = null; }; // the GPU has it now
-  return texture;
+const FILES = [[surfaceColour, true], [surfaceDetail, false], [facadeColour, true], [facadeDetail, false]];
+let tiles = null;
+/** Decoded off the main thread, cut into square tiles.  Called as soon as the page opens, before the scene arrives. */
+export function preload() {
+  tiles ||= Promise.all(FILES.map(async ([url]) => {
+    const image = await bitmap(url);
+    const side = image.width / 2;
+    const cut = await Promise.all(Array.from({ length: (image.height / side) * 2 }, (_, k) => createImageBitmap(image, (k % 2) * side, Math.floor(k / 2) * side, side, side, { premultiplyAlpha: "none", colorSpaceConversion: "none" })));
+    image.close();
+    return cut;
+  })).catch((error) => { tiles = null; throw error; });
+  return tiles;
 }
 
-let shared = null;
-export function loadMaterials(side = 1024) {
-  shared ||= Promise.all([layers(surfaceColour, true, side), layers(surfaceDetail, false, side), layers(facadeColour, true, side), layers(facadeDetail, false, side)])
-    .then(([surface, surfaceNormal, facade, facadeNormal]) => ({ surface, surfaceNormal, facade, facadeNormal }))
-    .catch((error) => { shared = null; throw error; });
-  return shared;
+const uploaded = new WeakMap(); // one set per graphics context, kept while places are switched
+/** Hands the tiles straight to the graphics card: no pixel passes through script memory. */
+export async function loadMaterials(renderer) {
+  if (uploaded.has(renderer)) return uploaded.get(renderer);
+  const sets = await preload();
+  const gl = renderer.getContext();
+  const made = sets.map((cut, n) => {
+    const side = cut[0].width;
+    const texture = new THREE.DataArrayTexture(null, side, side, cut.length);
+    Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, colorSpace: FILES[n][1] ? THREE.SRGBColorSpace : THREE.NoColorSpace });
+    texture.source.dataReady = false; // storage only; the pixels follow below
+    texture.needsUpdate = true;
+    renderer.initTexture(texture);
+    renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(texture).__webglTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    cut.forEach((tile, k) => { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, side, side, 1, gl.RGBA, gl.UNSIGNED_BYTE, tile); tile.close(); });
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    renderer.state.unbindTexture();
+    return texture;
+  });
+  tiles = null;
+  const [surface, surfaceNormal, facade, facadeNormal] = made;
+  const materials = { surface, surfaceNormal, facade, facadeNormal };
+  uploaded.set(renderer, materials);
+  return materials;
 }
 
-const texture = (url, options) => new THREE.TextureLoader().loadAsync(url).then((t) => Object.assign(t, options));
+/** Pictures are decoded off the main thread as well; ImageBitmap has to be turned over while decoding. */
+const texture = async (url, options) => {
+  const image = await createImageBitmap(await (await fetch(url)).blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  return Object.assign(new THREE.Texture(image), { flipY: false, needsUpdate: true }, options);
+};
 
 export async function loadSky(name) {
   const [light, dome] = await Promise.all([new RGBELoader().setDataType(THREE.HalfFloatType).loadAsync(pick(LIGHTS, name)), texture(pick(DOMES, name), { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, generateMipmaps: false, colorSpace: THREE.NoColorSpace })]);

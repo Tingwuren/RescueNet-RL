@@ -1,6 +1,5 @@
 // Sky, light and haze of the hour the disaster struck.
 import * as THREE from "three";
-import { loadSky } from "./assets.js";
 
 // `sun` turns the photographed sun towards this compass bearing; `dusk` tells how much artificial light shows.
 export const MOODS = {
@@ -85,8 +84,7 @@ export class Atmosphere {
     this.reach = 0;
   }
 
-  async load() {
-    const { light, dome } = await loadSky(this.mood.sky);
+  load({ light, dome }) {
     const found = survey(light);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.environment = pmrem.fromEquirectangular(light);

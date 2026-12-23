@@ -136,6 +136,14 @@ class InterfaceTest(unittest.TestCase):
         reply = self.client.post("/api/twin/worlds/standard:earthquake/command", json={"cmd": "goto", "args": {"id": "UAV-01", "x": "abc", "y": 3}})
         self.assertEqual(reply.status_code, 400)
 
+    def test_showcase_is_the_recorded_result(self):
+        """The big picture may not say anything the scored tests do not say."""
+        show = self.client.get("/api/fidelity/showcase").json()
+        field = {t["key"]: t for t in self.client.get("/api/fidelity/summary").json()["results"]["field"]["tests"]}
+        self.assertAlmostEqual(show["coverage"]["rmse"], field["cellular_coverage"]["metrics"]["rmse_db"], delta=0.02)
+        self.assertEqual(show["coverage"]["held"], field["cellular_coverage"]["n"])
+        self.assertEqual(show["drives"][0]["samples"], field["cellular_latency_jutland"]["parts"][0]["n"])
+
     def test_validation_summary_keeps_failures(self):
         body = self.client.get("/api/fidelity/summary").json()
         tests = body["results"]["field"]["tests"]

@@ -7,6 +7,7 @@ the room sees the same situation.  A world only advances while somebody is watch
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
 import logging
 import re
@@ -21,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisc
 from pydantic import BaseModel, Field
 
 from fidelity.hazards import compare as compare_hazards
+from fidelity.showcase import payload as showcase_payload
 from linksim import ENGINE_VERSION
 from linksim.engine import KINDS, World, replay_world, standard_world
 from linksim.links import calibration
@@ -172,6 +174,11 @@ class TwinHub:
         return live
 
 
+@lru_cache(maxsize=8)
+def packed_surroundings(disaster: str) -> bytes:
+    return gzip.compress(json.dumps(surroundings(disaster), separators=(",", ":")).encode(), 5)
+
+
 def read_results() -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for name in ("field", "stack", "live", "strategy"):
@@ -225,7 +232,7 @@ def create_router(replays) -> APIRouter:
         """Terrain, water and skyline of the 24 km around a site.  Never changes, so browsers may keep it."""
         if disaster not in DISASTERS:
             raise HTTPException(status_code=404, detail="场景不存在")
-        return Response(json.dumps(surroundings(disaster), separators=(",", ":")), media_type="application/json", headers={"Cache-Control": "public, max-age=86400"})
+        return Response(packed_surroundings(disaster), media_type="application/json", headers={"Cache-Control": "public, max-age=86400", "Content-Encoding": "gzip"})
 
     @router.get("/api/twin/worlds/{key}")
     async def world_state(key: str, focus: str = "UAV-01") -> Dict[str, Any]:
@@ -289,6 +296,11 @@ def create_router(replays) -> APIRouter:
             live.clients.pop(ws, None)
 
     # -- fidelity -----------------------------------------------------------------
+    @router.get("/api/fidelity/showcase")
+    def fidelity_showcase() -> Dict[str, Any]:
+        """Measured samples and the engine's prediction for each of them."""
+        return showcase_payload()
+
     @router.get("/api/fidelity/summary")
     def fidelity_summary() -> Dict[str, Any]:
         protocol = json.loads((RESULTS.parent / "protocol.json").read_text(encoding="utf-8"))
