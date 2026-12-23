@@ -17,7 +17,7 @@ import numpy as np
 
 from linksim import ENGINE_VERSION, links
 
-from .common import PROTOCOL, bootstrap, hf_predict, ks_distance, rmse, split
+from .common import PROTOCOL, bootstrap, fit, hf_predict, ks_distance, load, rmse, split
 
 OUT = Path(__file__).with_name("results") / "field.json"
 QUANTILES = (10, 50, 90)
@@ -44,7 +44,7 @@ def quantile_curve(measured, simulated):
 
 
 def judge(key, metrics, **extra):
-    spec = PROTOCOL["tests"][key]
+    spec = PROTOCOL["tests"].get(key) or PROTOCOL["second_round"]["tests"][key]
     checks = [{"metric": name, "value": metrics[name], "limit": limit, "passed": bool(abs(metrics[name]) <= limit)}
               for name, limit in spec["criteria"].items()]
     return {"key": key, "label": spec["label"], "mode": spec["mode"], "unit": spec["unit"], "calibration": spec["calibration"],
@@ -164,16 +164,95 @@ def shortwave_snr():
                  chart={"kind": "hours", "x": "协调世界时 / h", "y": "归一化信噪比 / dB", "rows": hours}, quantiles=quantile_curve(measured, predicted))
 
 
+# -- round two: on-site calibration, data not read in round one ----------------
+
+SITE_CELL = ("base_ms", "sr_period_ms", "harq_probability", "harq_ms")
+SITE_LEO = ("fixed_ms", "queue_ms", "remote_fraction", "remote_ms")
+
+
+def _site_fit(simulate, keys, sample, start, lower, upper):
+    """Fit one network from its own short calibration window."""
+    q = np.arange(2, 99, 4)
+    target, scale = np.percentile(sample, q), 10 / np.median(sample)
+    x, _ = fit(lambda p: (np.percentile(simulate(np.random.default_rng(1), 4000, dict(zip(keys, p))), q) - target) * scale,
+               start, lower, upper, 40)
+    return dict(zip(keys, x))
+
+
+def _fit_cell(sample):
+    base = float(np.percentile(sample, 1))
+    return _site_fit(links.cellular_rtt, SITE_CELL, sample, [base, 20.0, 0.15, 15.0], [1.0, 1.0, 0.0, 2.0], [80.0, 120.0, 0.7, 80.0])
+
+
+def _fit_leo(sample):
+    return _site_fit(links.leo_rtt, SITE_LEO, sample, [6.0, 8.0, 0.1, 30.0], [0.0, 0.5, 0.0, 5.0], [80.0, 60.0, 0.6, 120.0])
+
+
+def _compare(simulated, measured):
+    p50, p90 = (100 * (np.percentile(simulated, q) / np.percentile(measured, q) - 1) for q in (50, 90))
+    return {"p50_percent": r3(p50), "p90_percent": r3(p90), "ks": r3(ks_distance(simulated, measured))}
+
+
+def _rural(link, fitter, simulate):
+    d = load("rtt_rural")
+    m = d["link"] == link
+    values = d["rtt_ms"][m][np.argsort(d["order"][m])]
+    cut = len(values) // 5
+    params = fitter(values[:cut])
+    simulated, measured = simulate(np.random.default_rng(29), 20000, params), values[cut:]
+    return {"name": link, "n": len(measured), "calibration_n": cut, "params": {k: r3(v) for k, v in params.items()},
+            "metrics": _compare(simulated, measured), "ceiling": r3(ks_distance(values[:cut], measured)),
+            "measured": [r3(v) for v in np.percentile(measured, (50, 90))], "simulated": [r3(v) for v in np.percentile(simulated, (50, 90))],
+            "quantiles": quantile_curve(measured, simulated)}
+
+
+def _worst(parts):
+    return {k: max((p["metrics"][k] for p in parts), key=abs) for k in ("p50_percent", "p90_percent", "ks")}
+
+
+def cellular_latency_site():
+    parts = [_rural(link, _fit_cell, links.cellular_rtt) for link in ("operator_a", "operator_b")]
+    return judge("cellular_latency_site", _worst(parts), n=sum(p["n"] for p in parts), groups=2, ceiling=max(p["ceiling"] for p in parts),
+                 parts=parts, chart={"kind": "cdf", "x": "往返时延 / ms", "y": "累计概率"}, quantiles=parts[0]["quantiles"])
+
+
+def satellite_latency_site():
+    part = _rural("satellite", _fit_leo, links.leo_rtt)
+    return judge("satellite_latency_site", part["metrics"], n=part["n"], groups=1, ceiling=part["ceiling"], parts=[part],
+                 chart={"kind": "cdf", "x": "往返时延 / ms", "y": "累计概率"}, quantiles=part["quantiles"])
+
+
+def satellite_latency_fleet():
+    d = load("leo_atlas_v2")
+    rows, pooled = [], ([], [])
+    for probe in np.unique(d["probe"]):
+        cal, test = (d["rtt_ms"][(d["probe"] == probe) & (d["window"] == w)] for w in ("cal", "test"))
+        if len(cal) < 30 or len(test) < 30:
+            continue
+        simulated = links.leo_rtt(np.random.default_rng(int(probe)), 4000, _fit_leo(cal))
+        rows.append({**_compare(simulated, test), "ceiling": ks_distance(cal, test)})
+        pooled[0].append(test)
+        pooled[1].append(simulated[: len(test)])
+    metrics = {k: r3(np.median([abs(r[k]) for r in rows])) for k in ("p50_percent", "p90_percent", "ks")}
+    limits = PROTOCOL["second_round"]["tests"]["satellite_latency_fleet"]["criteria"]
+    share = float(np.mean([all(abs(r[k]) <= v for k, v in limits.items()) for r in rows]))
+    measured, simulated = np.concatenate(pooled[0]), np.concatenate(pooled[1])
+    return judge("satellite_latency_fleet", metrics, n=len(measured), groups=len(rows), ceiling=r3(np.median([r["ceiling"] for r in rows])),
+                 share_within_limits=r3(share), chart={"kind": "cdf", "x": "往返时延 / ms", "y": "累计概率"}, quantiles=quantile_curve(measured, simulated))
+
+
+ROUND_TWO = (cellular_latency_site, satellite_latency_site, satellite_latency_fleet)
 TESTS = (cellular_coverage, cellular_adaptation, cellular_latency, wifi_signal, satellite_latency, shortwave_snr)
 
 
 def main():
-    results = [test() for test in TESTS]
+    results = [{**test(), "round": 1} for test in TESTS] + [{**test(), "round": 2} for test in ROUND_TWO]
     payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "protocol_version": PROTOCOL["version"], "tests": results}
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for r in results:
-        print(("PASS" if r["passed"] else "FAIL"), r["key"], f"n={r['n']}", r["metrics"], "ceiling", r["ceiling"], r["interval"], r.get("by_region", ""))
+        print(("PASS" if r["passed"] else "FAIL"), r["key"], f"n={r['n']}", r["metrics"], "ceiling", r["ceiling"], r.get("interval", ""), r.get("by_region", ""),
+              [(p["name"], p["metrics"], p["measured"], p["simulated"]) for p in r.get("parts", [])], r.get("share_within_limits", ""))
     return payload
 
 

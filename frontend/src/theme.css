@@ -1,0 +1,75 @@
+/* Rice paper, ink, and the two mineral pigments of blue-green landscape painting.
+   Azurite carries actions and links, malachite means connected, ochre warns, cinnabar is kept for loss. */
+:root {
+  color-scheme: light;
+  --paper-0: #e9eeea;
+  --paper-1: #fbfcfa;
+  --paper-2: #f0f4f0;
+  --paper-3: #dce5df;
+  --sheet: rgba(251, 252, 250, .95);
+  --ink-1: #14242a;
+  --ink-2: #43555a;
+  --ink-3: #61727a;
+  --line: rgba(20, 36, 42, .18);
+  --line-soft: rgba(20, 36, 42, .09);
+  --azurite: #1b6280;
+  --azurite-deep: #134b63;
+  --malachite: #20795f;
+  --malachite-fill: #35a183;
+  --ochre: #a35c1c;
+  --ochre-fill: #d39a55;
+  --cinnabar: #bb3728;
+
+  /* names used by the operation pages */
+  --bg-0: var(--paper-0);
+  --bg-1: var(--paper-1);
+  --bg-2: var(--paper-2);
+  --bg-3: var(--paper-3);
+  --panel: var(--sheet);
+  --text-1: var(--ink-1);
+  --text-2: var(--ink-2);
+  --text-3: var(--ink-3);
+  --accent: var(--azurite);
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(27, 98, 128, .1);
+  --accent-line: rgba(27, 98, 128, .55);
+  --ok: var(--malachite);
+  --ok-soft: rgba(53, 161, 131, .15);
+  --ok-line: rgba(32, 121, 95, .45);
+  --info: #4c6f97;
+  --info-soft: rgba(76, 111, 151, .14);
+  --info-line: rgba(76, 111, 151, .45);
+  --warn: var(--ochre);
+  --warn-soft: rgba(211, 154, 85, .2);
+  --warn-line: rgba(163, 92, 28, .45);
+  --bad: var(--cinnabar);
+  --bad-soft: rgba(187, 55, 40, .11);
+  --bad-line: rgba(187, 55, 40, .45);
+
+  --figures: "Barlow Semi Condensed", "Bahnschrift", "DIN Alternate", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-family: "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+  line-height: 1.5;
+  color: var(--ink-1);
+  background: var(--paper-0);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--paper-0); color: var(--ink-1); }
+#app { width: 100%; height: 100%; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:disabled { cursor: not-allowed; }
+:where(button, a, input, select, textarea, canvas, [tabindex]):focus-visible { outline: 2px solid var(--azurite); outline-offset: 2px; }
+::selection { background: rgba(27, 98, 128, .2); }
+* { scrollbar-color: #b3c2bb transparent; scrollbar-width: thin; }
+.num { font-family: var(--figures); font-variant-numeric: tabular-nums; }
+
+/* Map tiles are brought close to the paper tone so that markers stay the strongest colour. */
+.leaflet-tile-pane { filter: saturate(.35) contrast(.82) brightness(1.24); }
+.leaflet-container { background: var(--paper-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

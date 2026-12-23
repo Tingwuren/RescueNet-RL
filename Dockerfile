@@ -42,6 +42,8 @@ COPY algos ./algos
 COPY configs ./configs
 COPY data ./data
 COPY envs ./envs
+COPY fidelity ./fidelity
+COPY linksim ./linksim
 COPY models ./models
 COPY ns-3.46.1 ./ns-3.46.1
 COPY planning ./planning

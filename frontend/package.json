@@ -1,5 +1,5 @@
 {
-  "name": "rescuenet-dashboard",
+  "name": "emergency-network-dashboard",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,8 +10,10 @@
     "test:scenario-selection": "node tests/scenario-selection.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
     "axios": "^1.6.0",
     "leaflet": "^1.9.4",
+    "three": "^0.170.0",
     "vue": "^3.4.0"
   },
   "devDependencies": {

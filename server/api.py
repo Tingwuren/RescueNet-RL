@@ -58,10 +58,11 @@ from server.mahimahi_manager import MahimahiManager
 from server.ns3_replay_manager import Ns3ReplayManager
 from server.replay_manager import ReplaySessionManager
 from server.disaster_import_manager import DisasterImportManager
+from server.twin_api import create_router as create_twin_router
 from services.resource_control import ResourceController, configure_execution, ACCEPTANCE_SCENARIOS
 from services.evaluation import build_env, build_scene_preview, evaluate_policy, export_episode_scene, load_policy
 
-app = FastAPI(title="RescueNet-RL API", version="0.1.0")
+app = FastAPI(title="广播通信融合网络模拟与资源优化调度仿真系统 API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -2577,6 +2578,10 @@ def get_ns3_frame(exp_id: int, frame_idx: int) -> Dict[str, object]:
     if frame is None:
         raise HTTPException(status_code=404, detail="Frame not found.")
     return frame
+
+
+# Registered before the static mount below, which would otherwise swallow the paths.
+app.include_router(create_twin_router(replay_session_manager))
 
 
 def _resolve_frontend_dist() -> Path:

@@ -84,6 +84,34 @@
       "test": 1797897600
     }
   },
+  "leo_atlas_v2": {
+    "authors": "RIPE NCC",
+    "licence": "RIPE Atlas terms (public built-in measurements)",
+    "probes": 112,
+    "records": 15299,
+    "retrieved": "2026-12-22",
+    "sha256": {
+      "leo_atlas_v2_cal_0.json": "a222e6848a867411a5d5e1d677fb513f5180f1644d3e04fd0786bdadfdfa5512",
+      "leo_atlas_v2_cal_100.json": "ee7cc2aad01bb8fb403b8baabedfdc848d64691ce2f004dd7aa18df9c5ce1c44",
+      "leo_atlas_v2_cal_125.json": "afe70975e0a51a00d8a6c30fd4b32983b68869ce65fdd3b80a67df281f3469bf",
+      "leo_atlas_v2_cal_25.json": "75f5742bbd30dd1336431dca42ce7c44df3f9b2c1878ea2633157b2027b9ba3d",
+      "leo_atlas_v2_cal_50.json": "a3b3b3a89ec65f5ea3d6515fcd1d76acd6bd531bbaf9124655050fca4e7e45b3",
+      "leo_atlas_v2_cal_75.json": "0414710db3d4a602aa920bc7115feb09b777ab914e390555cfe9e3c718f371ce",
+      "leo_atlas_v2_test_0.json": "9e4482ee4e3e182030e038bd0b00c8c614ef36d0e5b9437b7f92f431a515a4cc",
+      "leo_atlas_v2_test_100.json": "0abdf71e2ac98a69b7e85730f6a4e243d951191754303c151d753583e3332771",
+      "leo_atlas_v2_test_125.json": "29d2da0e895dd9f818ad89bd288d30309ee8f66ca42f774eff6f1dd223702927",
+      "leo_atlas_v2_test_25.json": "c5ca95141fd81c2bf0abce9007fce0165df3e84199c3c9b7f85ffb2c8883bc43",
+      "leo_atlas_v2_test_50.json": "6774916a9a8428a3ed033300a5d700704018fadce46c90d288697379b80ec3c5",
+      "leo_atlas_v2_test_75.json": "b1657f77a2476fade53da093584ff67b1a45671487d49b2687eb93c3a0c7853d",
+      "probes.json": "9a6211ea0c905b744f2f715f1cfe13f99e5be348385db2742cd1b89485bb6b3e"
+    },
+    "title": "RIPE Atlas built-in traceroute from Starlink-connected probes",
+    "url": "https://atlas.ripe.net",
+    "windows": {
+      "cal": 1796860800,
+      "test": 1797465600
+    }
+  },
   "rtt_malaga": {
     "authors": "6G-SANDBOX / 6G-MOBKPI",
     "licence": "CC BY 4.0",
@@ -93,6 +121,15 @@
     "skipped": [],
     "title": "6G-MOBKPI: ICMP RTT over a 5G SA micro cell, Málaga",
     "url": "https://doi.org/10.5281/zenodo.14635635"
+  },
+  "rtt_rural": {
+    "authors": "Aalborg University, COMMECT",
+    "licence": "CC BY-SA 4.0",
+    "records": 54291,
+    "retrieved": "2026-12-22",
+    "sha256": "e2f0c70655c345963154909913c845fbfeba9c34878b0bf53e95d5723ce4d2ad",
+    "title": "Cellular and LEO latency on a rural drive test, Denmark, 2023",
+    "url": "https://doi.org/10.5281/zenodo.14620779"
   },
   "wifi_esp32": {
     "authors": "Barral V. et al.",

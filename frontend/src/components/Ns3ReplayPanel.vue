@@ -94,8 +94,8 @@
             <div class="stat-value primary">{{ currentTimeDisplay }}<span class="stat-unit">s</span></div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">帧渲染率</div>
-            <div class="stat-value">{{ playing ? "60" : "--" }}<span class="stat-unit">fps</span></div>
+            <div class="stat-label">物理宽带覆盖</div>
+            <div class="stat-value success" :title="physicalNote">{{ physical ? formatNumber(physical.coverage * 100, 1) : "--" }}<span class="stat-unit">%</span></div>
           </div>
           <div class="stat-card">
             <div class="stat-label">在线节点</div>
@@ -110,7 +110,7 @@
             <div class="stat-value success">{{ throughputDisplay }}<span class="stat-unit"> Mbps</span></div>
           </div>
           <div class="stat-card full">
-            <div class="stat-label">端到端延迟</div>
+            <div class="stat-label">往返时延（用户—指挥中心）</div>
             <div class="stat-value warning">{{ latencyDisplay }}<span class="stat-unit"> ms</span></div>
           </div>
         </div>
@@ -226,6 +226,10 @@
 </template>
 
 <script setup>
+import iconMacro from "../assets/scene/icon-macro.png";
+import iconManpack from "../assets/scene/icon-manpack.png";
+import iconSmall from "../assets/scene/icon-small.png";
+import iconRelay from "../assets/scene/icon-relay.png";
 import { computed, nextTick, onActivated, onDeactivated, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { rescueApiBase } from "../utils/runtimeEndpoints";
 import { getActiveReplaySessionId, setActiveReplaySessionId } from "../utils/replaySessions";
@@ -343,7 +347,6 @@ const layerButtons = [
   { key: "stations", label: "设备" },
 ];
 
-const assetUrl = (path) => `${import.meta.env.BASE_URL}prototype/${path}`;
 
 const formatNumber = (value, digits = 0) =>
   Number(value || 0).toLocaleString("zh-CN", {
@@ -629,8 +632,30 @@ const activeNodesCount = computed(() => {
 });
 
 const activeLinksCount = computed(() => formatNumber(linkSummary.value.active_links || currentFrame.value?.links?.length || 0));
-const throughputDisplay = computed(() => formatNumber(clusterThroughputMbps.value, 1));
-const latencyDisplay = computed(() => formatNumber(endToEndLatencyMs.value, 0));
+// Coverage, throughput and round trip come from the physical link engine, evaluated for the frame on screen.
+const physical = ref(null);
+const physicalNote = computed(() => physical.value
+  ? `由 ${physical.value.engine} 按传播模型计算；策略口径覆盖 ${formatPercent(physical.value.strategy_coverage || 0)}`
+  : "正在计算");
+const throughputDisplay = computed(() => (physical.value ? formatNumber(physical.value.throughput, 1) : "--"));
+const latencyDisplay = computed(() => (physical.value?.latency ? formatNumber(physical.value.latency, 0) : "--"));
+let physicalTimer = 0;
+watch([activeSessionId, frameIndex], ([id, index]) => {
+  physical.value = null;
+  window.clearTimeout(physicalTimer);
+  if (!id) return;
+  physicalTimer = window.setTimeout(async () => {
+    try {
+      const result = await fetchJson(`${API_BASE}/twin/replays/${encodeURIComponent(id)}/frames/${Math.round(Number(index) || 0)}`);
+      if (activeSessionId.value !== id || Number(frameIndex.value) !== Number(index)) return;
+      physical.value = result;
+      throughputSeries[result.frame_index] = result.throughput;
+      markRenderDirty({ chart: true });
+    } catch (error) {
+      if (activeSessionId.value === id) appendReplayTerminalLine(`物理链路指标计算失败：${error?.message || error}`, { level: "WARN", source: "LINKSIM" });
+    }
+  }, 220);
+}, { immediate: true });
 
 const nativeStatusClass = computed(() => {
   if (nativePhaseKey.value === "disaster") return "disaster";
@@ -752,11 +777,11 @@ const telemetryCards = computed(() => {
   const frame = currentFrame.value || {};
   return [
     { label: "推演时间", value: formatNumber(frame.time ?? frame.frameIndex ?? 0, 1), unit: "s" },
-    { label: "帧渲染率", value: playing.value ? "30" : "--", unit: "fps" },
+    { label: "物理宽带覆盖", value: physical.value ? formatNumber(physical.value.coverage * 100, 1) : "--", unit: "%" },
     { label: "在线节点", value: formatNumber(frame.connectedUsers || 0), unit: "个" },
     { label: "活跃链路", value: formatNumber(linkSummary.value.active_links || frame.links?.length || 0), unit: "条" },
-    { label: "集群吞吐量", value: formatNumber(clusterThroughputMbps.value, 1), unit: "Mbps" },
-    { label: "端到端延迟", value: formatNumber(endToEndLatencyMs.value, 0), unit: "ms" },
+    { label: "集群吞吐量", value: throughputDisplay.value, unit: "Mbps" },
+    { label: "往返时延", value: latencyDisplay.value, unit: "ms" },
   ];
 });
 
@@ -802,10 +827,10 @@ const scenarioCounts = computed(() => ({
 const equipmentCards = computed(() => {
   const counts = stationCounts.value;
   return [
-    { key: "macro", label: "宏基站", color: "#00F0FF", icon: assetUrl("images/场景回放/u3725.png"), ...counts.macro },
-    { key: "manpack", label: "背负式基站", color: "#FFB700", icon: assetUrl("images/场景回放/u3711.png"), ...counts.manpack },
-    { key: "smallCell", label: "微型基站", color: "#B026FF", icon: assetUrl("images/场景回放/u3721.png"), ...counts.smallCell },
-    { key: "relay", label: "自组网中继节点", color: "#FF0055", icon: assetUrl("images/场景回放/u3716.png"), ...counts.relay },
+    { key: "macro", label: "宏基站", color: "#00F0FF", icon: iconMacro, ...counts.macro },
+    { key: "manpack", label: "背负式基站", color: "#FFB700", icon: iconManpack, ...counts.manpack },
+    { key: "smallCell", label: "微型基站", color: "#B026FF", icon: iconSmall, ...counts.smallCell },
+    { key: "relay", label: "自组网中继节点", color: "#FF0055", icon: iconRelay, ...counts.relay },
   ];
 });
 
@@ -1192,7 +1217,7 @@ function syncReplayTerminalEntries(entries = []) {
 }
 
 function downloadTerminalLog() {
-  exportTerminalOutput(terminalHistoryLines.value, "rescuenet-replay-terminal.log");
+  exportTerminalOutput(terminalHistoryLines.value, "回放终端日志.log");
 }
 
 function clearTerminalLog() {
@@ -2846,7 +2871,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.replay-evidence-overlay{position:absolute;inset:0;z-index:5000;background:#04172d99;display:grid;place-items:center}.replay-evidence-dialog{width:900px;max-height:88%;overflow:auto;padding:24px;background:#f5f9ff;border:1px solid #bdd2ec;border-radius:12px;color:#17315d}.replay-evidence-dialog header{display:flex;justify-content:space-between;align-items:center}.replay-evidence-dialog button{min-height:40px;padding:8px 14px;border:1px solid #bdd2ec;border-radius:6px;background:white;color:#23496e;cursor:pointer}.replay-evidence-actions{display:flex;gap:14px;margin-top:16px}
+.replay-evidence-overlay{position:absolute;inset:0;z-index:5000;background:rgba(251, 252, 250, 0.6);display:grid;place-items:center}.replay-evidence-dialog{width:900px;max-height:88%;overflow:auto;padding:24px;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;color:var(--text-1)}.replay-evidence-dialog header{display:flex;justify-content:space-between;align-items:center}.replay-evidence-dialog button{min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg-1);color:var(--text-1);cursor:pointer}.replay-evidence-actions{display:flex;gap:14px;margin-top:16px}
 
 .scenario-replay {
   position: relative;
@@ -2854,12 +2879,9 @@ onBeforeUnmount(() => {
   height: 100%;
   min-height: 100%;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(2, 8, 23, 0.2), rgba(2, 8, 23, 0.86)),
-    url("/prototype/images/模型训练/u537.png") center / cover no-repeat,
-    #050810;
-  color: #e8f7ff;
-  font-family: "Microsoft YaHei", "PingFang SC", "Source Han Sans CN", sans-serif;
+  background: var(--bg-0);
+  color: var(--text-1);
+  font-family: inherit;
 }
 
 .map-attribution {
@@ -2869,8 +2891,8 @@ onBeforeUnmount(() => {
   z-index: 15;
   max-width: calc(100% - 680px);
   padding: 3px 6px;
-  background: rgba(2, 8, 23, 0.88);
-  color: #bdeefa;
+  background: rgba(251, 252, 250, 0.88);
+  color: var(--text-1);
   font-size: 11px;
   line-height: 16px;
   pointer-events: none;
@@ -2880,7 +2902,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #050810;
+  background: var(--bg-2);
 }
 
 .replay-map__canvas {
@@ -2901,30 +2923,30 @@ onBeforeUnmount(() => {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(0, 200, 244, 0.08), transparent 22%, transparent 78%, rgba(0, 200, 244, 0.06)),
-    radial-gradient(circle at 50% 42%, rgba(0, 240, 255, 0.1), transparent 34%),
-    linear-gradient(180deg, rgba(5, 8, 16, 0.22), transparent 18%, rgba(5, 8, 16, 0.76));
-  box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.76);
+    linear-gradient(90deg, var(--accent-soft), transparent 22%, transparent 78%, var(--accent-soft)),
+    radial-gradient(circle at 50% 42%, var(--accent-soft), transparent 34%),
+    linear-gradient(180deg, rgba(251, 252, 250, 0.22), transparent 18%, rgba(251, 252, 250, 0.76));
+  box-shadow: inset 0 0 120px var(--line);
 }
 
 .scenario-replay--damaged .replay-map__scan {
   background:
-    radial-gradient(circle at 48% 42%, rgba(255, 0, 85, 0.2), transparent 32%),
-    linear-gradient(180deg, rgba(5, 8, 16, 0.28), transparent 18%, rgba(5, 8, 16, 0.8));
+    radial-gradient(circle at 48% 42%, var(--bad-soft), transparent 32%),
+    linear-gradient(180deg, rgba(251, 252, 250, 0.28), transparent 18%, rgba(251, 252, 250, 0.8));
 }
 
 .scenario-replay--recovery .replay-map__scan,
 .scenario-replay--completed .replay-map__scan {
   background:
-    radial-gradient(circle at 50% 42%, rgba(0, 255, 157, 0.14), transparent 34%),
-    linear-gradient(180deg, rgba(5, 8, 16, 0.24), transparent 18%, rgba(5, 8, 16, 0.74));
+    radial-gradient(circle at 50% 42%, var(--ok-soft), transparent 34%),
+    linear-gradient(180deg, rgba(251, 252, 250, 0.24), transparent 18%, rgba(251, 252, 250, 0.74));
 }
 
 .replay-map__grid-label,
 .replay-map__coords {
   position: absolute;
   pointer-events: none;
-  color: rgba(183, 224, 254, 0.7);
+  color: var(--accent);
   font-size: 12px;
   letter-spacing: 0;
 }
@@ -2953,11 +2975,11 @@ onBeforeUnmount(() => {
   max-width: 880px;
   height: 64px;
   padding: 0 18px 0 22px;
-  border: 1px solid rgba(0, 200, 244, 0.36);
+  border: 1px solid var(--line);
   background:
-    linear-gradient(90deg, rgba(4, 16, 40, 0.92), rgba(0, 72, 126, 0.58)),
-    rgba(0, 20, 42, 0.82);
-  box-shadow: 0 0 28px rgba(0, 200, 244, 0.2), inset 0 0 26px rgba(0, 121, 254, 0.14);
+    linear-gradient(90deg, rgba(251, 252, 250, 0.92), var(--accent-soft)),
+    rgba(251, 252, 250, 0.82);
+  box-shadow: 0 0 28px var(--line), inset 0 0 26px var(--line);
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
 }
 
@@ -2965,18 +2987,18 @@ onBeforeUnmount(() => {
   display: block;
   max-width: 660px;
   overflow: hidden;
-  color: #bff8ff;
+  color: var(--text-1);
   font-size: 19px;
   font-weight: 700;
   text-overflow: ellipsis;
-  text-shadow: 0 0 18px rgba(0, 200, 244, 0.52);
+  text-shadow: none;
   white-space: nowrap;
 }
 
 .native-replay-title span {
   display: block;
   margin-top: 6px;
-  color: #8fc6e8;
+  color: var(--accent);
   font-size: 13px;
 }
 
@@ -2989,13 +3011,13 @@ onBeforeUnmount(() => {
 .layer-switches button,
 .phase-rail button {
   min-height: 34px;
-  border: 1px solid rgba(0, 200, 244, 0.44);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: linear-gradient(180deg, rgba(0, 121, 254, 0.38), rgba(0, 64, 118, 0.54));
-  color: #dff9ff;
+  background: linear-gradient(180deg, var(--accent-soft), var(--accent-soft));
+  color: var(--text-1);
   font-size: 14px;
   cursor: pointer;
-  box-shadow: inset 0 0 14px rgba(0, 240, 255, 0.16);
+  box-shadow: inset 0 0 14px var(--line);
 }
 
 .native-replay-title button {
@@ -3010,7 +3032,7 @@ onBeforeUnmount(() => {
 .map-tools button:hover,
 .layer-switches button:hover,
 .phase-rail button:hover {
-  border-color: rgba(102, 255, 0, 0.5);
+  border-color: var(--ok-line);
 }
 
 .native-replay-sessions,
@@ -3024,12 +3046,12 @@ onBeforeUnmount(() => {
 .layer-switches,
 .status-card,
 .node-popover {
-  border: 1px solid rgba(0, 200, 244, 0.3);
+  border: 1px solid var(--line);
   background:
-    linear-gradient(135deg, rgba(3, 13, 32, 0.92), rgba(6, 46, 82, 0.62)),
-    rgba(3, 12, 28, 0.86);
-  box-shadow: 0 0 28px rgba(0, 121, 254, 0.16), inset 0 0 24px rgba(0, 200, 244, 0.08);
-  backdrop-filter: blur(6px);
+    linear-gradient(135deg, rgba(251, 252, 250, 0.92), rgba(251, 252, 250, 0.62)),
+    rgba(251, 252, 250, 0.86);
+  box-shadow: 0 0 28px var(--line), inset 0 0 24px var(--line-soft);
+  backdrop-filter: none;
 }
 
 .native-replay-sessions {
@@ -3047,9 +3069,7 @@ onBeforeUnmount(() => {
   min-height: 109px;
   padding: 13px 11px;
   float: left;
-  background-image: url("/prototype/images/场景回放/u3659.png");
-  background-size: 46px 109px;
-  color: #b7e0fe;
+  color: var(--accent);
   font-size: 15px;
   line-height: 1.1;
   text-align: center;
@@ -3078,10 +3098,10 @@ onBeforeUnmount(() => {
   width: 100%;
   margin-bottom: 10px;
   padding: 11px 12px;
-  border: 1px solid rgba(183, 224, 254, 0.22);
+  border: 1px solid var(--line-soft);
   border-radius: 4px;
-  background: rgba(8, 32, 64, 0.72);
-  color: #dff9ff;
+  background: rgba(251, 252, 250, 0.72);
+  color: var(--text-1);
   text-align: left;
 }
 
@@ -3097,19 +3117,19 @@ onBeforeUnmount(() => {
 .native-session-row small {
   display: block;
   margin-top: 5px;
-  color: #8fc6e8;
+  color: var(--accent);
   font-size: 12px;
 }
 
 .native-session-row--active {
-  border-color: rgba(102, 255, 0, 0.52);
-  background: rgba(0, 121, 254, 0.22);
-  box-shadow: inset 0 0 18px rgba(102, 255, 0, 0.12);
+  border-color: var(--ok-line);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 18px var(--ok-line);
 }
 
 .native-empty {
   margin: 0;
-  color: #8fc6e8;
+  color: var(--accent);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -3133,39 +3153,41 @@ onBeforeUnmount(() => {
   margin-bottom: 8px;
   padding: 0 10px;
   text-align: left;
-  background: rgba(8, 32, 64, 0.72);
+  background: rgba(251, 252, 250, 0.72);
 }
 
 .phase-rail button i {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #4b6b83;
-  box-shadow: 0 0 0 4px rgba(75, 107, 131, 0.14);
+  background: var(--bg-3);
+  box-shadow: 0 0 0 4px var(--line-soft);
 }
 
 .phase-rail button span {
-  color: #dff9ff;
+  color: var(--text-1);
   font-size: 13px;
 }
 
 .phase-rail button small {
-  color: #8fc6e8;
+  color: var(--accent);
   text-align: right;
 }
 
 .phase-rail button.passed i {
-  background: #00c8f4;
-  box-shadow: 0 0 0 4px rgba(0, 200, 244, 0.14), 0 0 14px rgba(0, 200, 244, 0.42);
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--line), 0 0 14px var(--line);
+  color: var(--accent-ink);
 }
 
 .phase-rail button.active {
-  border-color: rgba(102, 255, 0, 0.55);
+  border-color: var(--ok-line);
 }
 
 .phase-rail button.active i {
-  background: #66ff00;
-  box-shadow: 0 0 0 4px rgba(102, 255, 0, 0.14), 0 0 16px rgba(102, 255, 0, 0.5);
+  background: var(--ok);
+  box-shadow: 0 0 0 4px var(--ok-line), 0 0 16px var(--ok-line);
+  color: var(--accent-ink);
 }
 
 .native-legend {
@@ -3175,15 +3197,15 @@ onBeforeUnmount(() => {
   z-index: 10;
   width: 230px;
   padding: 12px 14px;
-  color: #fff;
+  color: var(--text-1);
 }
 
 .native-legend__head {
   height: 34px;
   margin: -12px -14px 12px;
   padding: 8px 14px;
-  background: linear-gradient(90deg, rgba(0, 121, 254, 0.22), transparent);
-  color: #bff8ff;
+  background: linear-gradient(90deg, var(--accent-soft), transparent);
+  color: var(--text-1);
   font-weight: 700;
 }
 
@@ -3192,7 +3214,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 11px;
   min-height: 32px;
-  color: #e8f7ff;
+  color: var(--text-1);
   font-size: 14px;
 }
 
@@ -3202,44 +3224,44 @@ onBeforeUnmount(() => {
   width: 13px;
   height: 13px;
   border-radius: 999px;
-  box-shadow: 0 0 12px currentColor;
+  box-shadow: none;
 }
 
 .legend-dot--user {
-  background: #00ff9d;
-  color: #00ff9d;
+  background: var(--ok);
+  color: var(--accent-ink);
 }
 
 .legend-dot--macro {
-  background: #00f0ff;
-  color: #00f0ff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .legend-dot--manpack {
-  background: #ffb700;
-  color: #ffb700;
+  background: var(--warn);
+  color: var(--accent-ink);
 }
 
 .legend-dot--small-cell {
-  background: #b026ff;
-  color: #b026ff;
+  background: var(--info);
+  color: var(--accent-ink);
 }
 
 .legend-dot--relay {
-  background: #ff0055;
-  color: #ff0055;
+  background: var(--bad);
+  color: var(--accent-ink);
 }
 
 .legend-line {
   width: 28px;
   height: 0;
-  border-top: 2px solid #00ff9d;
-  box-shadow: 0 0 8px rgba(0, 255, 157, 0.55);
+  border-top: 2px solid var(--ok-line);
+  box-shadow: none;
 }
 
 .legend-line--backhaul {
-  border-top-color: #00f0ff;
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.55);
+  border-top-color: var(--accent-line);
+  box-shadow: none;
 }
 
 .native-telemetry {
@@ -3262,32 +3284,32 @@ onBeforeUnmount(() => {
   position: relative;
   min-height: 82px;
   padding: 13px 12px 10px;
-  border: 1px solid rgba(183, 224, 254, 0.18);
+  border: 1px solid var(--line-soft);
   background:
-    linear-gradient(180deg, rgba(0, 121, 254, 0.18), rgba(2, 14, 34, 0.72)),
-    rgba(5, 22, 45, 0.86);
-  box-shadow: inset 0 0 18px rgba(0, 200, 244, 0.08);
+    linear-gradient(180deg, var(--accent-soft), rgba(251, 252, 250, 0.72)),
+    rgba(251, 252, 250, 0.86);
+  box-shadow: inset 0 0 18px var(--line-soft);
 }
 
 .native-metric-grid small,
 .native-equipment-grid small {
   display: block;
-  color: #9fd4f4;
+  color: var(--accent);
   font-size: 13px;
 }
 
 .native-metric-grid strong {
   display: inline-block;
   margin-top: 7px;
-  color: #66ff00;
-  font-family: Arial, "Microsoft YaHei", sans-serif;
+  color: var(--ok);
+  font-family: inherit;
   font-size: 25px;
   font-weight: 400;
 }
 
 .native-metric-grid span {
   margin-left: 5px;
-  color: #b7e0fe;
+  color: var(--accent);
   font-size: 13px;
 }
 
@@ -3314,28 +3336,28 @@ onBeforeUnmount(() => {
   align-items: center;
   min-height: 80px;
   padding: 10px;
-  border: 1px solid rgba(183, 224, 254, 0.18);
-  background: rgba(5, 22, 45, 0.78);
+  border: 1px solid var(--line-soft);
+  background: rgba(251, 252, 250, 0.78);
 }
 
 .native-equipment-grid img {
   max-width: 38px;
   max-height: 44px;
   object-fit: contain;
-  filter: drop-shadow(0 0 10px rgba(0, 200, 244, 0.32));
+  filter: none;
 }
 
 .native-equipment-grid strong {
   display: block;
   margin-top: 7px;
-  color: #b7e0fe;
-  font-family: Arial, "Microsoft YaHei", sans-serif;
+  color: var(--accent);
+  font-family: inherit;
   font-size: 20px;
   font-weight: 400;
 }
 
 .native-equipment-grid strong span {
-  color: #66ff00;
+  color: var(--ok);
   font-size: 24px;
 }
 
@@ -3363,7 +3385,7 @@ onBeforeUnmount(() => {
   grid-template-columns: 128px minmax(0, 1fr);
   gap: 12px;
   align-items: center;
-  color: #9fd4f4;
+  color: var(--accent);
   font-size: 13px;
 }
 
@@ -3375,7 +3397,7 @@ onBeforeUnmount(() => {
 .native-timeline select {
   width: 76px;
   height: 34px;
-  color: #dff9ff;
+  color: var(--text-1);
 }
 
 .native-terminal {
@@ -3394,20 +3416,20 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   height: 50px;
   padding: 0 12px 0 16px;
-  border-bottom: 1px solid rgba(0, 200, 244, 0.24);
-  background: linear-gradient(90deg, rgba(0, 121, 254, 0.2), transparent);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, var(--accent-soft), transparent);
 }
 
 .native-terminal__head strong {
   display: block;
-  color: #bff8ff;
+  color: var(--text-1);
   font-size: 16px;
 }
 
 .native-terminal__head span {
   display: block;
   margin-top: 3px;
-  color: #8fc6e8;
+  color: var(--accent);
   font-size: 12px;
 }
 
@@ -3419,8 +3441,8 @@ onBeforeUnmount(() => {
   height: 160px;
   overflow: auto;
   padding: 12px 16px;
-  background: rgba(51, 51, 51, 0.9);
-  color: #dbeafe;
+  background: rgba(251, 252, 250, 0.9);
+  color: var(--text-1);
   font-family: Consolas, Monaco, monospace;
   font-size: 12px;
   line-height: 1.65;
@@ -3442,31 +3464,32 @@ onBeforeUnmount(() => {
   gap: 10px;
   height: 44px;
   padding: 0 16px;
-  color: #dff9ff;
+  color: var(--text-1);
 }
 
 .status-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #66ff00;
-  box-shadow: 0 0 14px currentColor;
+  background: var(--ok);
+  box-shadow: none;
+  color: var(--accent-ink);
 }
 
 .status-dot.red {
-  background: #ff4d6d;
-  color: #ff4d6d;
+  background: var(--bad);
+  color: var(--accent-ink);
 }
 
 .status-dot.yellow {
-  background: #facc15;
-  color: #facc15;
+  background: var(--warn);
+  color: var(--accent-ink);
 }
 
 .status-dot.cyan,
 .status-dot.green {
-  background: #00f0ff;
-  color: #00f0ff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .scenario-replay--playing .status-dot {
@@ -3481,10 +3504,10 @@ onBeforeUnmount(() => {
   max-width: 760px;
   padding: 12px 20px;
   transform: translateX(-50%);
-  border: 1px solid rgba(255, 77, 109, 0.3);
-  background: rgba(70, 14, 32, 0.78);
-  color: #ffd6df;
-  box-shadow: 0 0 26px rgba(255, 77, 109, 0.18);
+  border: 1px solid var(--bad-line);
+  background: rgba(251, 252, 250, 0.78);
+  color: var(--text-1);
+  box-shadow: none;
   opacity: 0;
   transition: opacity 0.2s ease;
 }
@@ -3494,10 +3517,10 @@ onBeforeUnmount(() => {
 }
 
 .disaster-alert.recovery {
-  border-color: rgba(0, 240, 255, 0.38);
-  background: rgba(0, 240, 255, 0.12);
-  color: #bff8ff;
-  box-shadow: 0 0 26px rgba(0, 240, 255, 0.22);
+  border-color: var(--line);
+  background: var(--accent-soft);
+  color: var(--text-1);
+  box-shadow: none;
 }
 
 .map-tools {
@@ -3529,12 +3552,12 @@ onBeforeUnmount(() => {
 .layer-switches button {
   width: 100%;
   text-align: left;
-  background: rgba(8, 32, 64, 0.72);
+  background: rgba(251, 252, 250, 0.72);
 }
 
 .layer-switches button.active {
-  border-color: rgba(102, 255, 0, 0.52);
-  color: #eaffd7;
+  border-color: var(--ok-line);
+  color: var(--text-1);
 }
 
 .node-popover {
@@ -3542,7 +3565,7 @@ onBeforeUnmount(() => {
   z-index: 40;
   width: 240px;
   padding: 12px;
-  color: #e8f7ff;
+  color: var(--text-1);
   pointer-events: none;
 }
 
@@ -3553,12 +3576,12 @@ onBeforeUnmount(() => {
 
 .node-popover strong {
   margin-bottom: 6px;
-  color: #66ff00;
+  color: var(--ok);
   font-size: 14px;
 }
 
 .node-popover span {
-  color: #b7e0fe;
+  color: var(--accent);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -3571,9 +3594,9 @@ onBeforeUnmount(() => {
   max-width: 680px;
   padding: 14px 18px;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(248, 113, 113, 0.34);
-  background: rgba(69, 10, 10, 0.86);
-  color: #fecaca;
+  border: 1px solid var(--bad-line);
+  background: rgba(251, 252, 250, 0.86);
+  color: var(--text-1);
 }
 
 .native-terminal button:disabled,
@@ -3640,27 +3663,27 @@ onBeforeUnmount(() => {
 }
 
 .scenario-replay {
-  --primary: #00f0ff;
-  --primary-dark: #0088cc;
-  --success: #00ff9d;
-  --warning: #ffb700;
-  --danger: #ff0055;
-  --bg-base: #050810;
-  --bg-panel: rgba(13, 20, 36, 0.75);
-  --text-main: #f8fafc;
-  --text-muted: #94a3b8;
-  --border-glow: rgba(0, 240, 255, 0.25);
-  --border-panel: rgba(255, 255, 255, 0.08);
-  --shadow-panel: 0 8px 32px rgba(0, 0, 0, 0.6);
-  --glow-text: 0 0 10px rgba(0, 240, 255, 0.5);
-  --c-user: #00ff9d;
-  --c-macro: #00f0ff;
-  --c-manpack: #ffb700;
-  --c-smallcell: #b026ff;
-  --c-relay: #ff0055;
+  --primary: var(--accent);
+  --primary-dark: var(--accent);
+  --success: var(--ok);
+  --warning: var(--warn);
+  --danger: var(--bad);
+  --bg-base: var(--bg-2);
+  --bg-panel: rgba(251, 252, 250, 0.75);
+  --text-main: var(--text-1);
+  --text-muted: var(--text-3);
+  --border-glow: var(--line);
+  --border-panel: var(--line-soft);
+  --shadow-panel: 0 8px 32px rgba(251, 252, 250, 0.6);
+  --glow-text: 0 0 10px var(--accent);
+  --c-user: var(--ok);
+  --c-macro: var(--accent);
+  --c-manpack: var(--warn);
+  --c-smallcell: var(--info);
+  --c-relay: var(--bad);
   background: var(--bg-base);
   color: var(--text-main);
-  font-family: Inter, "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-family: inherit;
 }
 
 .map-container {
@@ -3679,7 +3702,7 @@ onBeforeUnmount(() => {
   pointer-events: none;
   opacity: 0.28;
   transition: opacity 0.35s ease, background 0.35s ease;
-  background: radial-gradient(circle at 50% 46%, rgba(0, 240, 255, 0.08) 0%, rgba(0, 240, 255, 0.03) 42%, transparent 74%);
+  background: radial-gradient(circle at 50% 46%, var(--accent-soft) 0%, var(--accent-soft) 42%, transparent 74%);
 }
 
 .scenario-replay--native-normal .map-container::after {
@@ -3688,13 +3711,13 @@ onBeforeUnmount(() => {
 
 .scenario-replay--native-disaster .map-container::after {
   opacity: 0.52;
-  background: radial-gradient(circle at 50% 46%, rgba(255, 0, 85, 0.22) 0%, rgba(255, 0, 85, 0.12) 38%, transparent 72%);
+  background: radial-gradient(circle at 50% 46%, var(--bad-soft) 0%, var(--bad-soft) 38%, transparent 72%);
 }
 
 .scenario-replay--native-recovery .map-container::after,
 .scenario-replay--native-restored .map-container::after {
   opacity: 0.34;
-  background: radial-gradient(circle at 50% 46%, rgba(0, 255, 157, 0.14) 0%, rgba(0, 240, 255, 0.1) 38%, transparent 72%);
+  background: radial-gradient(circle at 50% 46%, var(--ok-soft) 0%, var(--accent-soft) 38%, transparent 72%);
 }
 
 .overlay-canvas {
@@ -3712,8 +3735,8 @@ onBeforeUnmount(() => {
 .glass-panel {
   background: var(--bg-panel);
   border: 1px solid var(--border-panel);
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(16px);
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 .top-bar {
@@ -3728,7 +3751,7 @@ onBeforeUnmount(() => {
   height: 64px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border-glow);
-  background: linear-gradient(180deg, rgba(5, 8, 16, 0.9), rgba(5, 8, 16, 0.5));
+  background: linear-gradient(180deg, rgba(251, 252, 250, 0.9), rgba(251, 252, 250, 0.5));
 }
 
 .logo,
@@ -3752,12 +3775,12 @@ onBeforeUnmount(() => {
   height: 40px;
   border: 1px solid var(--primary);
   border-radius: 8px;
-  background: rgba(0, 240, 255, 0.1);
+  background: var(--accent-soft);
   color: var(--primary);
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 12px;
   font-weight: 700;
-  box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
+  box-shadow: none;
 }
 
 .logo-text {
@@ -3766,7 +3789,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
   letter-spacing: 1px;
   text-transform: uppercase;
-  text-shadow: var(--glow-text);
+  text-shadow: none;
 }
 
 .top-center {
@@ -3787,7 +3810,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-panel);
   border-radius: 6px;
   outline: none;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(251, 252, 250, 0.4);
   color: var(--text-main);
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 13px;
@@ -3809,7 +3832,7 @@ onBeforeUnmount(() => {
 .experiment-select select:hover,
 .experiment-select select:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+  box-shadow: none;
 }
 
 .top-right {
@@ -3833,15 +3856,15 @@ onBeforeUnmount(() => {
 
 .btn-primary {
   border: 1px solid var(--primary);
-  background: rgba(0, 240, 255, 0.15);
+  background: var(--accent-soft);
   color: var(--primary);
-  box-shadow: inset 0 0 10px rgba(0, 240, 255, 0.1);
+  box-shadow: inset 0 0 10px var(--line-soft);
 }
 
 .btn-primary:hover {
   background: var(--primary);
-  color: #000;
-  box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+  color: var(--text-1);
+  box-shadow: none;
 }
 
 .btn-outline {
@@ -3873,7 +3896,7 @@ onBeforeUnmount(() => {
   height: 56px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border-panel);
-  background: rgba(13, 20, 36, 0.85);
+  background: rgba(251, 252, 250, 0.85);
   color: var(--text-main);
   font-size: 12px;
 }
@@ -3882,7 +3905,7 @@ onBeforeUnmount(() => {
   margin-right: 10px;
   color: var(--primary);
   font-weight: 700;
-  text-shadow: var(--glow-text);
+  text-shadow: none;
 }
 
 .setting-group {
@@ -3900,7 +3923,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-panel);
   border-radius: 4px;
   outline: none;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(251, 252, 250, 0.5);
   color: var(--primary);
   font-family: "JetBrains Mono", Consolas, monospace;
   text-align: center;
@@ -3969,7 +3992,7 @@ onBeforeUnmount(() => {
   padding: 12px;
   border: 1px solid var(--border-panel);
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
+  background: rgba(251, 252, 250, 0.3);
 }
 
 .stat-card.full {
@@ -3991,17 +4014,17 @@ onBeforeUnmount(() => {
 
 .stat-value.primary {
   color: var(--primary);
-  text-shadow: 0 0 10px rgba(0, 240, 255, 0.4);
+  text-shadow: none;
 }
 
 .stat-value.success {
   color: var(--success);
-  text-shadow: 0 0 10px rgba(0, 255, 157, 0.4);
+  text-shadow: none;
 }
 
 .stat-value.warning {
   color: var(--warning);
-  text-shadow: 0 0 10px rgba(255, 183, 0, 0.4);
+  text-shadow: none;
 }
 
 .stat-unit {
@@ -4025,25 +4048,25 @@ onBeforeUnmount(() => {
 }
 
 .left-panel .status-card.normal {
-  border-color: rgba(0, 255, 157, 0.2);
-  background: rgba(0, 255, 157, 0.05);
+  border-color: var(--ok-line);
+  background: var(--ok-soft);
 }
 
 .left-panel .status-card.disaster {
-  border-color: rgba(255, 0, 85, 0.4);
-  background: rgba(255, 0, 85, 0.1);
+  border-color: var(--bad-line);
+  background: var(--bad-soft);
 }
 
 .left-panel .status-card.recovery {
-  border-color: rgba(0, 240, 255, 0.3);
-  background: rgba(0, 240, 255, 0.1);
+  border-color: var(--line);
+  background: var(--accent-soft);
 }
 
 .status-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  box-shadow: 0 0 8px currentColor;
+  box-shadow: none;
 }
 
 .status-dot.green {
@@ -4083,13 +4106,13 @@ onBeforeUnmount(() => {
   margin-bottom: 8px;
   border: 1px solid transparent;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(251, 252, 250, 0.2);
   transition: all 0.2s;
 }
 
 .equipment-item:hover {
   border-color: var(--border-panel);
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(251, 252, 250, 0.4);
 }
 
 .equipment-left {
@@ -4102,7 +4125,7 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  box-shadow: 0 0 8px currentColor;
+  box-shadow: none;
 }
 
 .equipment-name {
@@ -4127,12 +4150,12 @@ onBeforeUnmount(() => {
 }
 
 .equipment-status.online {
-  background: rgba(0, 255, 157, 0.1);
+  background: var(--ok-soft);
   color: var(--success);
 }
 
 .equipment-status.offline {
-  background: rgba(255, 0, 85, 0.1);
+  background: var(--bad-soft);
   color: var(--danger);
 }
 
@@ -4156,7 +4179,7 @@ onBeforeUnmount(() => {
   height: 50px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--border-panel);
-  background: rgba(0, 0, 0, 0.2);
+  background: rgba(251, 252, 250, 0.2);
 }
 
 .log-title {
@@ -4177,7 +4200,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-panel);
   border-radius: 20px;
   outline: none;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(251, 252, 250, 0.5);
   color: var(--text-main);
   font-size: 12px;
   transition: 0.3s;
@@ -4185,7 +4208,7 @@ onBeforeUnmount(() => {
 
 .log-search input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.2);
+  box-shadow: none;
 }
 
 .event-log {
@@ -4201,14 +4224,14 @@ onBeforeUnmount(() => {
 .event-log p {
   margin: 0;
   padding: 4px 0;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+  border-bottom: 1px dashed var(--line-soft);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .event-log .log-entry--error {
   color: var(--danger);
-  text-shadow: 0 0 5px rgba(255, 0, 85, 0.4);
+  text-shadow: none;
 }
 
 .event-log .log-entry--warn {
@@ -4217,7 +4240,7 @@ onBeforeUnmount(() => {
 
 .event-log .log-entry--system {
   color: var(--primary);
-  text-shadow: 0 0 5px rgba(0, 240, 255, 0.3);
+  text-shadow: none;
 }
 
 .legend {
@@ -4257,7 +4280,7 @@ onBeforeUnmount(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  box-shadow: 0 0 8px currentColor;
+  box-shadow: none;
 }
 
 .legend-dot--user {
@@ -4288,7 +4311,7 @@ onBeforeUnmount(() => {
 .legend .legend-line {
   width: 20px;
   height: 2px;
-  box-shadow: 0 0 5px currentColor;
+  box-shadow: none;
 }
 
 .legend-line--mesh {
@@ -4313,7 +4336,7 @@ onBeforeUnmount(() => {
   height: 70px;
   padding: 0 30px;
   border-top: 1px solid var(--border-glow);
-  background: linear-gradient(0deg, rgba(5, 8, 16, 0.95), rgba(5, 8, 16, 0.7));
+  background: linear-gradient(0deg, rgba(251, 252, 250, 0.95), rgba(251, 252, 250, 0.7));
 }
 
 .time-display {
@@ -4327,7 +4350,7 @@ onBeforeUnmount(() => {
   color: var(--primary);
   font-size: 18px;
   font-weight: 700;
-  text-shadow: var(--glow-text);
+  text-shadow: none;
 }
 
 .timeline-slider {
@@ -4336,7 +4359,7 @@ onBeforeUnmount(() => {
   appearance: none;
   border-radius: 2px;
   outline: none;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--line-soft);
 }
 
 .timeline-slider::-webkit-slider-thumb {
@@ -4346,7 +4369,7 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: var(--primary);
   cursor: pointer;
-  box-shadow: 0 0 15px var(--primary);
+  box-shadow: none;
 }
 
 .playback-controls {
@@ -4358,7 +4381,7 @@ onBeforeUnmount(() => {
   height: 36px;
   border: 1px solid var(--border-panel);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--line-soft);
   color: var(--text-main);
   cursor: pointer;
   transition: 0.2s;
@@ -4366,14 +4389,14 @@ onBeforeUnmount(() => {
 
 .control-btn:hover {
   border-color: var(--primary);
-  background: rgba(0, 240, 255, 0.2);
+  background: var(--accent-soft);
   color: var(--primary);
 }
 
 .control-btn.active {
   background: var(--primary);
-  color: #000;
-  box-shadow: 0 0 15px var(--primary);
+  color: var(--text-1);
+  box-shadow: none;
 }
 
 .disaster-alert {
@@ -4389,12 +4412,12 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   border: 1px solid var(--danger);
   border-radius: 30px;
-  background: rgba(255, 0, 85, 0.15);
+  background: var(--bad-soft);
   color: var(--danger);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 1px;
-  box-shadow: 0 0 30px rgba(255, 0, 85, 0.4);
+  box-shadow: none;
   animation: alert-flash 1s infinite;
 }
 
@@ -4404,10 +4427,10 @@ onBeforeUnmount(() => {
 }
 
 .disaster-alert.recovery {
-  border-color: rgba(0, 240, 255, 0.38);
-  background: rgba(0, 240, 255, 0.12);
-  color: #bff8ff;
-  box-shadow: 0 0 26px rgba(0, 240, 255, 0.22);
+  border-color: var(--line);
+  background: var(--accent-soft);
+  color: var(--text-1);
+  box-shadow: none;
   animation: none;
 }
 

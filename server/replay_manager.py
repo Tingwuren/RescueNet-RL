@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 MAP_WIDTH = 5000
 MAP_HEIGHT = 5000
-SESSION_SCHEMA_VERSION = "rescuenet.replay_session.v1"
+SESSION_SCHEMA_VERSION = "emergency-net.replay_session.v1"
 COORDINATE_SOURCE_VERSION = "deterministic_grid_cross_cell_v3"
 STATION_MIN_SPACING_FLOOR = 180.0
 STATION_MIN_SPACING_CEILING = 260.0

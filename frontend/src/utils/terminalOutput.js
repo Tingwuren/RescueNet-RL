@@ -170,7 +170,7 @@ export const exportTerminalOutput = (lines = terminalHistoryLines.value, filenam
     .replace(/[:.]/g, "-")
     .replace("T", "_")
     .slice(0, 19);
-  const downloadName = filename || `rescuenet-terminal-${timestamp}.log`;
+  const downloadName = filename || `终端日志-${timestamp}.log`;
   const content = normalizedLines.length ? normalizedLines.join("\n") : "暂无终端输出";
   const blob = new Blob([`${content}\n`], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);

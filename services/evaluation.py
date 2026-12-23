@@ -443,7 +443,7 @@ def export_episode_scene(report: Dict[str, Any], env, output_dir: Path) -> Dict[
     deployment_plan_path = export_dir / "deployment_plan.json"
     metadata_path = export_dir / "metadata.json"
     metadata = {
-        "schema_version": "rescuenet.scene_export.v1",
+        "schema_version": "emergency-net.scene_export.v1",
         "source": "test",
         "created_at": created_at,
         "created_at_iso": created_at_iso,
@@ -773,7 +773,7 @@ def _build_deployment_plan(report: Dict[str, Any], env) -> Dict[str, Any]:
         )
 
     return {
-        "schema_version": "rescuenet.deployment_plan.v1",
+        "schema_version": "emergency-net.deployment_plan.v1",
         "episode": int(report.get("episode", 1)),
         "scenario": scenario_meta,
         "summary": {

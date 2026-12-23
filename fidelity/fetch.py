@@ -36,7 +36,7 @@ def download(url: str, name: str, *, timeout: int = 180) -> Path:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(path.suffix + ".part")
-        request = urllib.request.Request(url, headers={"User-Agent": "rescuenet-fidelity/1.0"})
+        request = urllib.request.Request(url, headers={"User-Agent": "dataset-fetch/1.0"})
         with urllib.request.urlopen(request, timeout=timeout) as response, open(tmp, "wb") as out:
             while chunk := response.read(1 << 20):
                 out.write(chunk)
@@ -178,16 +178,17 @@ def hf_wspr():
 LEO_WINDOWS = {"cal": 1797811200, "test": 1797897600}  # two 6 h windows, 24 h apart, December 2026
 
 
-def leo_atlas():
+def leo_atlas(name="leo_atlas", spans=None, thin=1):
     """RTT to the first carrier-grade NAT hop (100.64.0.1), i.e. the satellite segment only."""
+    spans = spans or LEO_WINDOWS
     probes_path = download(f"{ATLAS}/probes/?asn_v4=14593&status=1&page_size=200", "atlas/probes.json")
     probes = {p["id"]: p for p in json.loads(probes_path.read_text())["results"] if p.get("geometry")}
     ids, hashes, jobs = sorted(probes), {probes_path.name: sha256(probes_path)}, []
-    for window, start in LEO_WINDOWS.items():
+    for window, start in spans.items():
         for i in range(0, len(ids), 25):
             url = (f"{ATLAS}/measurements/5051/results/?probe_ids={','.join(map(str, ids[i:i + 25]))}"
                    f"&start={start}&stop={start + 6 * 3600}&format=json")
-            jobs.append((window, url, f"atlas/{window}_{i}.json"))
+            jobs.append((window, url, f"atlas/{name}_{window}_{i}.json" if name != "leo_atlas" else f"atlas/{window}_{i}.json"))
     rows = []
     with cf.ThreadPoolExecutor(6) as pool:
         for (window, _, _), path in zip(jobs, pool.map(lambda j: download(j[1], j[2]), jobs)):
@@ -200,10 +201,33 @@ def leo_atlas():
                         # coordinates rounded to one degree: enough for geometry, not enough to locate a household
                         rows += [[window, item["prb_id"], round(lat), round(lon), item["timestamp"], round(v, 3)] for v in values]
                         break
-    n = write_rows("leo_atlas", ["window", "probe", "lat", "lon", "timestamp", "rtt_ms"], rows)
-    return {"records": n, "probes": len({r[1] for r in rows}), "sha256": hashes, "windows": LEO_WINDOWS,
+    rows = rows[::thin]
+    n = write_rows(name, ["window", "probe", "lat", "lon", "timestamp", "rtt_ms"], rows)
+    return {"records": n, "probes": len({r[1] for r in rows}), "sha256": hashes, "windows": spans,
             "title": "RIPE Atlas built-in traceroute from Starlink-connected probes", "url": "https://atlas.ripe.net",
             "licence": "RIPE Atlas terms (public built-in measurements)", "authors": "RIPE NCC"}
+
+
+def leo_atlas_v2():
+    """Second-round windows: 10 and 17 December 2026, 00:00-06:00 UTC."""
+    day = 86400
+    return leo_atlas("leo_atlas_v2", {"cal": 1796860800, "test": 1796860800 + 7 * day})
+
+
+def rtt_rural():
+    """Two 5G operators and one LEO terminal carried on the same rural drive, every third sample."""
+    path = download(f"{ZENODO}/14620779/files/Mutli-connectivity_KPIs_Latency.zip/content", "rural/rural.zip")
+    rows = []
+    with zipfile.ZipFile(path) as zf:
+        for link, stem in (("operator_a", "Operator_A_RTT"), ("operator_b", "Operator_B_RTT"), ("satellite", "Satellite_RTT")):
+            columns, reader = _member_rows(zf, next(n for n in zf.namelist() if n.endswith(f"{stem}.csv")))
+            column = columns.index("Latency (ms)")
+            for order, r in enumerate(reader):
+                if order % 3 == 0 and len(r) > column and _num(r[column]) != "":
+                    rows.append([link, order, _num(r[column], 1)])
+    n = write_rows("rtt_rural", ["link", "order", "rtt_ms"], rows)
+    return {"records": n, "sha256": sha256(path), "title": "Cellular and LEO latency on a rural drive test, Denmark, 2023",
+            "url": "https://doi.org/10.5281/zenodo.14620779", "licence": "CC BY-SA 4.0", "authors": "Aalborg University, COMMECT"}
 
 
 def wifi_esp32():
@@ -222,7 +246,7 @@ def wifi_esp32():
 
 
 SOURCES = {"cellular_chongqing": cellular_chongqing, "cqi_valencia": cqi_valencia, "rtt_malaga": rtt_malaga, "hf_wspr": hf_wspr,
-           "leo_atlas": leo_atlas, "wifi_esp32": wifi_esp32}
+           "leo_atlas": leo_atlas, "leo_atlas_v2": leo_atlas_v2, "rtt_rural": rtt_rural, "wifi_esp32": wifi_esp32}
 
 
 def main(names):

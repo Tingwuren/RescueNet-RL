@@ -1,6 +1,6 @@
 # Base Station Photo Attribution
 
-These real-photo assets are used in the RescueNet-RL frontend equipment showcase.
+These real-photo assets are used in the equipment showcase.
 
 - `backpack-station-real.jpg`: "AN PRC 160 Manpack radio.jpg", Wikimedia Commons, public domain. Author: Martin Moore, Allan Su, US Marine Corps. Source: https://commons.wikimedia.org/wiki/File:AN_PRC_160_Manpack_radio.jpg
 - `cell-tower-macro-real.jpg`: "Cell Tower (15676513647).jpg", Wikimedia Commons, CC BY 2.0. Author: Tony Webster. Source: https://commons.wikimedia.org/wiki/File:Cell_Tower_(15676513647).jpg

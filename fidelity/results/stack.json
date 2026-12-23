@@ -1,0 +1,257 @@
+{
+ "generated": "2026-12-23 00:13:55",
+ "engine": "linksim/1.0",
+ "kernel": "6.8.12-9-pve",
+ "rows": [
+  {
+   "key": "cell",
+   "label": "5G 接入（单用户份额）",
+   "rate": 12.0,
+   "rtt": 30.908988809514604,
+   "loss": 0.00027070885340697804,
+   "engine": {
+    "goodput": 11.476882430647292,
+    "rtt": 31.03965547618127,
+    "loss": 0.00027070885340697804
+   },
+   "kernel": {
+    "goodput": 11.476813724600614,
+    "loaded_rtt": 114.135,
+    "transport": "TCP cubic",
+    "rtt": 31.1,
+    "rtt_p95": 31.1,
+    "loss": 0.0,
+    "pings": 150
+   },
+   "ns3": {
+    "goodput": 11.566965
+   },
+   "metrics": {
+    "goodput_percent": 0.0,
+    "rtt_p50_percent": -0.19,
+    "loss_points": 0.027
+   },
+   "checks": [
+    {
+     "metric": "goodput_percent",
+     "value": 0.0,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "rtt_p50_percent",
+     "value": -0.19,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "loss_points",
+     "value": 0.027,
+     "limit": 1.0,
+     "passed": true
+    }
+   ],
+   "passed": true
+  },
+  {
+   "key": "mesh",
+   "label": "Mesh 远距离一跳",
+   "rate": 30.57722157106663,
+   "rtt": 7.0,
+   "loss": 0.0017535367035913694,
+   "engine": {
+    "goodput": 29.244264752248665,
+    "rtt": 7.051280002545545,
+    "loss": 0.0017535367035913694
+   },
+   "kernel": {
+    "goodput": 29.180705536581975,
+    "loaded_rtt": 18.915,
+    "transport": "TCP cubic",
+    "rtt": 7.08,
+    "rtt_p95": 7.09,
+    "loss": 0.001810774105930335,
+    "pings": 150
+   },
+   "ns3": {
+    "goodput": 29.160335
+   },
+   "metrics": {
+    "goodput_percent": 0.22,
+    "rtt_p50_percent": -0.41,
+    "loss_points": -0.006
+   },
+   "checks": [
+    {
+     "metric": "goodput_percent",
+     "value": 0.22,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "rtt_p50_percent",
+     "value": -0.41,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "loss_points",
+     "value": -0.006,
+     "limit": 1.0,
+     "passed": true
+    }
+   ],
+   "passed": true
+  },
+  {
+   "key": "leo",
+   "label": "Ku 低轨卫星（小雨）",
+   "rate": 13.32,
+   "rtt": 21.84956712297325,
+   "loss": 0.00020003543010936188,
+   "engine": {
+    "goodput": 12.739339498018495,
+    "rtt": 21.96728484069097,
+    "loss": 0.00020003543010936188
+   },
+   "kernel": {
+    "goodput": 12.739050715957228,
+    "loaded_rtt": 77.1,
+    "transport": "TCP cubic",
+    "rtt": 22.0,
+    "rtt_p95": 22.0,
+    "loss": 0.0003463803255975284,
+    "pings": 150
+   },
+   "ns3": {
+    "goodput": 12.840523
+   },
+   "metrics": {
+    "goodput_percent": 0.0,
+    "rtt_p50_percent": -0.15,
+    "loss_points": -0.015
+   },
+   "checks": [
+    {
+     "metric": "goodput_percent",
+     "value": 0.0,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "rtt_p50_percent",
+     "value": -0.15,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "loss_points",
+     "value": -0.015,
+     "limit": 1.0,
+     "passed": true
+    }
+   ],
+   "passed": true
+  },
+  {
+   "key": "geo",
+   "label": "Ka 静止轨道卫星（中雨）",
+   "rate": 10.4,
+   "rtt": 556.4277756763839,
+   "loss": 0.0002005492180202115,
+   "engine": {
+    "goodput": 8.3884405275171,
+    "rtt": 556.5785449071532,
+    "loss": 0.0002005492180202115
+   },
+   "kernel": {
+    "goodput": 9.485353246112606,
+    "loaded_rtt": 712.1324999999999,
+    "transport": "TCP cubic",
+    "rtt": 557.0,
+    "rtt_p95": 715.0499999999992,
+    "loss": 0.0,
+    "pings": 150
+   },
+   "ns3": {
+    "goodput": 8.913123
+   },
+   "metrics": {
+    "goodput_percent": -11.56,
+    "rtt_p50_percent": -0.08,
+    "loss_points": 0.02
+   },
+   "checks": [
+    {
+     "metric": "goodput_percent",
+     "value": -11.56,
+     "limit": 10.0,
+     "passed": false
+    },
+    {
+     "metric": "rtt_p50_percent",
+     "value": -0.08,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "loss_points",
+     "value": 0.02,
+     "limit": 1.0,
+     "passed": true
+    }
+   ],
+   "passed": false
+  },
+  {
+   "key": "hf",
+   "label": "短波数传 9.6 kbps",
+   "rate": 0.0096,
+   "rtt": 840.0,
+   "loss": 0.02,
+   "engine": {
+    "goodput": 0.007775206611570248,
+    "rtt": 1003.3333333333334,
+    "loss": 0.02
+   },
+   "kernel": {
+    "goodput": 0.007692344509935184,
+    "transport": "UDP 200 B",
+    "rtt": 1003.0,
+    "rtt_p95": 1412.4999999999993,
+    "loss": 0.030000000000000027,
+    "pings": 12
+   },
+   "ns3": {
+    "goodput": 0.008159
+   },
+   "metrics": {
+    "goodput_percent": 1.08,
+    "rtt_p50_percent": 0.03,
+    "loss_points": -1.0
+   },
+   "checks": [
+    {
+     "metric": "goodput_percent",
+     "value": 1.08,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "rtt_p50_percent",
+     "value": 0.03,
+     "limit": 10.0,
+     "passed": true
+    },
+    {
+     "metric": "loss_points",
+     "value": -1.0,
+     "limit": 1.0,
+     "passed": true
+    }
+   ],
+   "passed": true
+  }
+ ],
+ "passed": false
+}

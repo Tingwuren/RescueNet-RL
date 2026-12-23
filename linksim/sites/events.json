@@ -1,0 +1,322 @@
+{
+ "typhoon": {
+  "title": "2017 年台风“天鸽”",
+  "date": "2017-08-23",
+  "place": "珠海市香洲区",
+  "zero": "8 月 23 日 12:50 登陆",
+  "fact": "珠海通信基站受损 10,656 个。",
+  "stations": {
+   "down": 10656,
+   "total": null
+  },
+  "sites": 7,
+  "lost_share": 0.5,
+  "lost_basis": "情景假设：公开报道只有受损数，没有基站总数",
+  "cause": "断电、光缆中断",
+  "recovery": [
+   {
+    "hours": 0,
+    "share": 0
+   },
+   {
+    "hours": 57,
+    "share": 0.597,
+    "note": "已修复 6,361 个"
+   },
+   {
+    "hours": 96,
+    "share": 0.97,
+    "note": "中国移动口径"
+   }
+  ],
+  "sources": [
+   {
+    "title": "南方+，2017-08-26",
+    "url": "http://static.nfapp.southcn.com/content/201708/26/c635796.html"
+   },
+   {
+    "title": "新浪广东，2017-08-31",
+    "url": "http://gd.sina.com.cn/news/zhuhai/2017-08-31/detail-ifykpysa2130530.shtml"
+   }
+  ],
+  "rain": [
+   0.1,
+   0.0,
+   0.4,
+   0.0,
+   0.6,
+   5.8,
+   0.7,
+   0.3,
+   0.2,
+   13.4,
+   4.8,
+   5.5,
+   5.8,
+   2.9,
+   3.4,
+   2.6,
+   2.1,
+   0.9,
+   0.9,
+   1.1,
+   1.5,
+   0.1,
+   0.3,
+   0.1
+  ],
+  "gust_kmh": 139.7,
+  "weather_source": "ERA5 逐时再分析（Open-Meteo）"
+ },
+ "flood": {
+  "title": "2024 年洞庭湖洪水",
+  "date": "2024-07-01",
+  "place": "岳阳市岳阳楼区",
+  "zero": "7 月 5 日团洲垸溃堤",
+  "fact": "湖南移动 26 个基站退服。",
+  "stations": {
+   "down": 26,
+   "total": null
+  },
+  "sites": 7,
+  "lost_share": 0.45,
+  "lost_basis": "情景假设：公开报道没有总数和恢复比例",
+  "cause": "断电、机房进水",
+  "recovery": [],
+  "sources": [
+   {
+    "title": "新华网湖南，2024-07-08",
+    "url": "http://www.hn.xinhuanet.com/20240708/fe753932c0ca40068d713cee810c71e6/c.html"
+   },
+   {
+    "title": "国资委，2024-07-09",
+    "url": "http://www.sasac.gov.cn/n2588025/n2588124/c31147741/content.html"
+   }
+  ],
+  "rain": [
+   1.6,
+   0.0,
+   0.0,
+   0.0,
+   0.2,
+   0.1,
+   0.1,
+   0.0,
+   0.0,
+   0.1,
+   0.3,
+   0.8,
+   3.9,
+   3.8,
+   3.6,
+   4.2,
+   5.2,
+   5.3,
+   7.5,
+   0.4,
+   0.3,
+   14.8,
+   20.7,
+   2.7
+  ],
+  "gust_kmh": 40.7,
+  "weather_source": "ERA5 逐时再分析（Open-Meteo）"
+ },
+ "earthquake": {
+  "title": "2022 年芦山 6.1 级地震",
+  "date": "2022-06-01",
+  "place": "雅安市宝兴县城",
+  "zero": "6 月 1 日 17:00 发震",
+  "fact": "芦山、宝兴两县因断电等累计退服基站 128 个。",
+  "stations": {
+   "down": 128,
+   "total": null
+  },
+  "sites": 4,
+  "lost_share": 0.75,
+  "lost_basis": "情景假设：公开报道没有两县基站总数",
+  "cause": "断电、光缆中断",
+  "recovery": [
+   {
+    "hours": 0,
+    "share": 0
+   },
+   {
+    "hours": 4.5,
+    "share": 0.25,
+    "note": "已抢通 32 个"
+   },
+   {
+    "hours": 20.4,
+    "share": 1.0,
+    "note": "中国电信乡镇以上基站口径"
+   }
+  ],
+  "sources": [
+   {
+    "title": "界面新闻转工信部，2022-06-01",
+    "url": "https://www.jiemian.com/article/7543781.html"
+   },
+   {
+    "title": "国资委，2022-06-02",
+    "url": "http://www.sasac.gov.cn/n2588025/n2588124/c24922592/content.html"
+   }
+  ],
+  "rain": [
+   0.2,
+   0.6,
+   0.4,
+   0.3,
+   0.1,
+   0.0,
+   0.0,
+   0.1,
+   0.1,
+   0.4,
+   0.1,
+   0.0,
+   0.0,
+   0.1,
+   0.3,
+   0.5,
+   0.3,
+   0.1,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "gust_kmh": 18.0,
+  "weather_source": "ERA5 逐时再分析（Open-Meteo）"
+ },
+ "rainstorm": {
+  "title": "2021 年郑州“7·20”特大暴雨",
+  "date": "2021-07-20",
+  "place": "郑州市二七广场一带",
+  "zero": "7 月 20 日 16:00 最强降雨",
+  "fact": "郑州 7.9 万个基站中累计退服 3.52 万个，占 44.6%。",
+  "stations": {
+   "down": 35200,
+   "total": 79000
+  },
+  "sites": 9,
+  "lost_share": 0.446,
+  "lost_basis": "工信部公布的退服比例",
+  "cause": "断电为主，光缆 566 条受损",
+  "peak_rain": 201.9,
+  "recovery": [
+   {
+    "hours": 0,
+    "share": 0
+   },
+   {
+    "hours": 64,
+    "share": 0.764,
+    "note": "已恢复 2.69 万个"
+   },
+   {
+    "hours": 72,
+    "share": 1.0,
+    "note": "主城区口径"
+   }
+  ],
+  "sources": [
+   {
+    "title": "人民网转工信部，2021-07-23",
+    "url": "http://finance.people.com.cn/n1/2021/0723/c1004-32167990.html"
+   },
+   {
+    "title": "中国政府网，2021-07-23",
+    "url": "https://www.gov.cn/xinwen/2021-07/23/content_5626990.htm"
+   },
+   {
+    "title": "国务院调查组答记者问",
+    "url": "https://www.gov.cn/xinwen/2022-01/21/content_5669744.htm"
+   }
+  ],
+  "rain": [
+   4.4,
+   5.2,
+   4.4,
+   5.7,
+   5.2,
+   3.9,
+   4.1,
+   4.0,
+   4.3,
+   17.6,
+   19.3,
+   11.4,
+   6.0,
+   6.5,
+   4.6,
+   1.7,
+   0.8,
+   0.7,
+   1.3,
+   1.8,
+   2.0,
+   5.9,
+   6.8,
+   7.0
+  ],
+  "gust_kmh": 45.7,
+  "weather_source": "ERA5 逐时再分析（Open-Meteo）"
+ },
+ "debris_flow": {
+  "title": "2024 年雅安汉源山洪泥石流",
+  "date": "2024-07-20",
+  "place": "雅安市芦山县城（地形）",
+  "zero": "7 月 20 日 02:30 山洪",
+  "fact": "汉源新华村通信中断超过 12 小时，约 24 小时后部分恢复。",
+  "stations": {
+   "down": null,
+   "total": null
+  },
+  "sites": 4,
+  "lost_share": 0.75,
+  "lost_basis": "情景假设：公开报道没有基站数字；地形取同市芦山县城",
+  "cause": "断电、光缆冲毁",
+  "recovery": [],
+  "sources": [
+   {
+    "title": "人民日报，2024-07-20",
+    "url": "https://www.peopleapp.com/column/30045950064-500005603891"
+   },
+   {
+    "title": "新华网，2024-07-21",
+    "url": "http://www.news.cn/20240721/a6ed58f7395f4b98a0e10634a3e47e33/c.html"
+   }
+  ],
+  "rain": [
+   0.2,
+   0.2,
+   0.3,
+   1.6,
+   1.7,
+   3.8,
+   1.0,
+   3.0,
+   0.4,
+   0.0,
+   0.0,
+   0.5,
+   0.3,
+   0.1,
+   0.0,
+   0.1,
+   0.1,
+   0.1,
+   0.1,
+   0.2,
+   0.5,
+   0.1,
+   0.3,
+   0.6
+  ],
+  "gust_kmh": 24.8,
+  "weather_source": "ERA5 逐时再分析（Open-Meteo）"
+ }
+}
