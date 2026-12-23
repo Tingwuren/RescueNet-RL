@@ -453,7 +453,7 @@ export class TwinScene {
     const near = [...this.devices.values()].filter((e) => e !== core && (e.data.kind === "macro" || (e.data.status !== "standby" && e.data.kind !== "core")))
       .map((e) => ({ at: this.anchor(e.data.id), gap: Math.hypot(e.goal.x - core.goal.x, e.goal.z - core.goal.z) })).sort((a, b) => a.gap - b.gap);
     // a station far out would push the camera away from everybody else
-    return near.filter((e, k) => k < 3 || e.gap < 1250).map((e) => e.at);
+    return near.filter((e, k) => k < 3 || e.gap < 1900).map((e) => e.at);
   }
 
   /** The command post stands in the middle of the free part of the screen, the stations around it fit into it. */
@@ -478,7 +478,7 @@ export class TwinScene {
         const depth = d.dot(back);
         far = Math.max(far, depth + (Math.abs(d.dot(side)) * focal) / wide, depth + (Math.abs(d.dot(up)) * focal) / high);
       }
-      far = Math.min(far, 1700);
+      far = Math.min(far, 2600);
       let clear = 1e9;
       for (let t = 0.06; t <= 1; t += 0.04) { const p = target.clone().addScaledVector(back, far * t); const g = this.ground.toWorld(p); clear = Math.min(clear, p.y - this.ground.at(g.x, g.y)); }
       let hidden = 0;
