@@ -56,6 +56,15 @@
       ]
     }
   },
+  "jutland": {
+    "authors": "Aalborg University, COMMECT",
+    "licence": "CC BY-SA 4.0",
+    "records": 61310,
+    "retrieved": "2026-12-23",
+    "sha256": "b6999fe66f7231dc0449c138b26c89eb3c4ee3948a745aaa7746690360307928",
+    "title": "5G and LEO latency and throughput on a motorway across Jutland, 2025",
+    "url": "https://doi.org/10.5281/zenodo.16919305"
+  },
   "leo_atlas": {
     "authors": "RIPE NCC",
     "licence": "RIPE Atlas terms (public built-in measurements)",
@@ -129,6 +138,15 @@
     "retrieved": "2026-12-22",
     "sha256": "e2f0c70655c345963154909913c845fbfeba9c34878b0bf53e95d5723ce4d2ad",
     "title": "Cellular and LEO latency on a rural drive test, Denmark, 2023",
+    "url": "https://doi.org/10.5281/zenodo.14620779"
+  },
+  "rtt_rural_clean": {
+    "authors": "Aalborg University, COMMECT",
+    "licence": "CC BY-SA 4.0",
+    "records": 45247,
+    "retrieved": "2026-12-23",
+    "sha256": "e2f0c70655c345963154909913c845fbfeba9c34878b0bf53e95d5723ce4d2ad",
+    "title": "Rural drive test, Denmark, 2023, fill-ins removed",
     "url": "https://doi.org/10.5281/zenodo.14620779"
   },
   "wifi_esp32": {

@@ -1,25 +1,35 @@
-"""What a flow experiences on a link the engine has described: closed-form, no measurement input."""
+"""What a flow experiences on a link the engine has described: closed form, constants fitted to the Linux kernel."""
 
 from __future__ import annotations
 
+import json
 import math
+from functools import lru_cache
+from pathlib import Path
 
 FRAME, SEGMENT = 1514, 1448  # Ethernet frame and TCP payload with time stamps, bytes
+PATH = Path(__file__).with_name("transport.json")
+KEYS = ("reno", "cubic", "timeout", "knee")
+# CUBIC follows Reno on short paths, window = sqrt(1.5 / loss), and its cubic law on long ones, window = (rtt / loss)^0.75
+# (RFC 8312).  Both factors, the cost of retransmission timeouts at high loss, and the rounding between "limited by the
+# window" and "limited by the line rate" are fitted to the kernel; these are the textbook values.
+RFC = {"reno": 1.0, "cubic": 1.054, "timeout": 0.0, "knee": 12.0}
 
 
-# RFC 8312 section 5 gives 1.054 for losses at regular intervals.  Radio losses come at random, which leaves longer gaps
-# for the window to grow in; a Monte Carlo of the CUBIC window with fast convergence, the kernel default, gives 1.18.
-CUBIC_RANDOM = 1.18
+@lru_cache(maxsize=1)
+def constants() -> dict:
+    return {**RFC, **(json.loads(PATH.read_text(encoding="utf-8"))["parameters"] if PATH.exists() else {})}
 
 
-def tcp_goodput(rate_mbps: float, rtt_ms: float, loss: float) -> float:
-    """Steady CUBIC goodput (Mbit/s) under independent random loss."""
+def tcp_goodput(rate_mbps: float, rtt_ms: float, loss: float, params: dict | None = None) -> float:
+    """Steady CUBIC goodput (Mbit/s) of one flow under independent random loss."""
     ceiling = rate_mbps * SEGMENT / FRAME
-    if loss <= 0:
+    if loss <= 0 or rate_mbps <= 0:
         return ceiling
-    rtt = rtt_ms / 1000
-    window = max(CUBIC_RANDOM * rtt**0.75 / loss**0.75, math.sqrt(1.5 / loss))
-    return min(ceiling, window * SEGMENT * 8 / rtt / 1e6)
+    p, rtt = params or constants(), rtt_ms / 1000
+    window = math.hypot(p["reno"] * math.sqrt(1.5 / loss), p["cubic"] * (rtt / loss) ** 0.75) / (1 + p["timeout"] * loss)
+    free = window * SEGMENT * 8 / rtt / 1e6
+    return ceiling * (1 + (ceiling / free) ** p["knee"]) ** (-1 / p["knee"])
 
 
 def udp_goodput(rate_mbps: float, loss: float, payload: int = 1400) -> float:

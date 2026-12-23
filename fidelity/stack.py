@@ -54,6 +54,13 @@ def fresh_conditions():
     ]
 
 
+def blind_conditions():
+    """Eight links for the law calibrated on the kernel; none lies on the calibration grid."""
+    table = [("b1", "近距离接入，弱信号", 10.0, 12.0, 0.022), ("b2", "5G 边缘", 6.0, 35.0, 0.015), ("b3", "低轨卫星，遮挡", 25.0, 35.0, 0.0012), ("b4", "多跳中继", 12.0, 95.0, 0.006),
+             ("b5", "跨区域专线", 15.0, 290.0, 0.0015), ("b6", "静止卫星，中雨", 10.0, 540.0, 0.0012), ("b7", "静止卫星，大雨", 4.0, 540.0, 0.007), ("b8", "静止卫星，暴雨", 2.0, 620.0, 0.018)]
+    return [{"key": k, "label": label, "rate": rate, "rtt": rtt, "loss": loss} for k, label, rate, rtt, loss in table]
+
+
 def predict(c):
     slow = c["key"] == "hf"
     return {"goodput": udp_goodput(c["rate"], c["loss"], 200) if slow else tcp_goodput(c["rate"], c["rtt"], c["loss"]), "rtt": idle_rtt(c["rtt"], c["rate"]), "loss": c["loss"]}
@@ -62,7 +69,7 @@ def predict(c):
 def repeats(c):
     """A long fat pipe meets one random loss every few seconds and keeps the memory of slow start for several of
     them, so one flow is an anecdote: run independent copies side by side and average."""
-    return 8 if c["rtt"] > 200 and c["key"] != "hf" else 1
+    return 8 if (c["rtt"] > 200 or c["key"].startswith("b")) and c["key"] != "hf" else 1
 
 
 def measure(c, copy=0):
@@ -73,7 +80,7 @@ def measure(c, copy=0):
             flow = bed.udp(20, c["rate"], 200)
             loss, extra = flow["loss"], {"goodput": flow["goodput"], "transport": "UDP 200 B"}
         else:
-            seconds, warmup = (80, 25) if c["rtt"] > 200 else (12, 3)
+            seconds, warmup = (80, 25) if c["rtt"] > 200 else (30, 6) if c["key"].startswith("b") else (12, 3)
             flow = bed.tcp(seconds, warmup)
             loss = bed.udp(5, c["rate"] * 0.5)["loss"]
             extra = {"goodput": flow["goodput"], "loaded_rtt": flow["loaded_rtt"], "transport": f"TCP {flow['congestion']}"}
@@ -98,13 +105,13 @@ def ns3(c, copy=0):
     return json.loads(done.stdout) if done.returncode == 0 else {"error": done.stderr[-300:]}
 
 
-def main(retest=False):
+def main(retest=False, blind=False):
     if not available():
         raise RuntimeError("需要 root 或 CAP_NET_ADMIN 权限以创建网络命名空间")
-    limits = PROTOCOL["tests"]["stack_in_loop"]["criteria"]
-    links = fresh_conditions() if retest else conditions()
+    limits = PROTOCOL["stack_blind"]["criteria"] if blind else PROTOCOL["tests"]["stack_in_loop"]["criteria"]
+    links = blind_conditions() if blind else fresh_conditions() if retest else conditions()
     predictions = [predict(c) for c in links]
-    with cf.ThreadPoolExecutor(32) as pool:
+    with cf.ThreadPoolExecutor(64) as pool:
         real = [[pool.submit(measure, c, i) for i in range(repeats(c))] for c in links]
         real = [pooled([job.result() for job in jobs]) for jobs in real]
         # ns-3 is pure computation: run it after the clocks of the real stack have stopped
@@ -121,7 +128,10 @@ def main(retest=False):
               "kernel", {k: round(v, 4) if isinstance(v, float) else v for k, v in m.items() if k != "slices"}, "ns3", s, metrics)
     stored = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "kernel": Path("/proc/sys/kernel/osrelease").read_text().strip(), "rows": rows, "passed": all(r["passed"] for r in rows)}
-    payload = {**stored, "retest": payload} if retest else {**payload, "retest": stored.get("retest")}
+    if retest or blind:
+        payload = {**stored, "blind" if blind else "retest": payload}
+    else:
+        payload = {**payload, **{k: stored[k] for k in ("retest", "blind") if k in stored}}
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return payload
 
@@ -129,4 +139,4 @@ def main(retest=False):
 if __name__ == "__main__":
     import sys
 
-    main("retest" in sys.argv[1:])
+    main("retest" in sys.argv[1:], "blind" in sys.argv[1:])

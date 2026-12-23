@@ -271,5 +271,292 @@
   }
  ],
  "passed": false,
- "history": []
+ "history": [],
+ "retest": {
+  "generated": "2026-12-23 12:27:35",
+  "engine": "linksim/1.0",
+  "kernel": "6.8.12-9-pve",
+  "rows": [
+   {
+    "key": "edge",
+    "label": "5G 小区边缘",
+    "rate": 3.0,
+    "rtt": 30.566146726295052,
+    "loss": 0.028501813740447562,
+    "engine": {
+     "goodput": 2.749332310868866,
+     "rtt": 31.08881339296172,
+     "loss": 0.028501813740447562
+    },
+    "kernel": {
+     "goodput": 1.979031804442994,
+     "loaded_rtt": 41.344,
+     "transport": "TCP cubic",
+     "rtt": 31.1,
+     "rtt_p95": 31.1,
+     "loss": 0.03076923076923077,
+     "pings": 145
+    },
+    "ns3": {
+     "goodput": 1.6149,
+     "runs": 1
+    },
+    "metrics": {
+     "goodput_percent": 38.92,
+     "rtt_p50_percent": -0.04,
+     "loss_points": -0.227
+    },
+    "checks": [
+     {
+      "metric": "goodput_percent",
+      "value": 38.92,
+      "limit": 10.0,
+      "passed": false
+     },
+     {
+      "metric": "rtt_p50_percent",
+      "value": -0.04,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "loss_points",
+      "value": -0.227,
+      "limit": 1.0,
+      "passed": true
+     }
+    ],
+    "passed": false
+   },
+   {
+    "key": "hops",
+    "label": "Mesh 两跳",
+    "rate": 18.00199417182307,
+    "rtt": 14.0,
+    "loss": 0.0007062015811073463,
+    "engine": {
+     "goodput": 17.217230885600927,
+     "rtt": 14.087101461373333,
+     "loss": 0.0007062015811073463
+    },
+    "kernel": {
+     "goodput": 17.21717521693187,
+     "loaded_rtt": 64.622,
+     "transport": "TCP cubic",
+     "rtt": 14.1,
+     "rtt_p95": 14.1,
+     "loss": 0.0005126890540887441,
+     "pings": 150
+    },
+    "ns3": {
+     "goodput": 17.3189,
+     "runs": 1
+    },
+    "metrics": {
+     "goodput_percent": 0.0,
+     "rtt_p50_percent": -0.09,
+     "loss_points": 0.019
+    },
+    "checks": [
+     {
+      "metric": "goodput_percent",
+      "value": 0.0,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "rtt_p50_percent",
+      "value": -0.09,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "loss_points",
+      "value": 0.019,
+      "limit": 1.0,
+      "passed": true
+     }
+    ],
+    "passed": true
+   },
+   {
+    "key": "leor",
+    "label": "Ku 低轨卫星（大雨）",
+    "rate": 5.76,
+    "rtt": 21.992024833729467,
+    "loss": 0.00047283372118342253,
+    "engine": {
+     "goodput": 5.5089035667107,
+     "rtt": 22.26424705595169,
+     "loss": 0.00047283372118342253
+    },
+    "kernel": {
+     "goodput": 5.508847774694327,
+     "loaded_rtt": 146.9035,
+     "transport": "TCP cubic",
+     "rtt": 22.3,
+     "rtt_p95": 22.3,
+     "loss": 0.0,
+     "pings": 150
+    },
+    "ns3": {
+     "goodput": 5.5509,
+     "runs": 1
+    },
+    "metrics": {
+     "goodput_percent": 0.0,
+     "rtt_p50_percent": -0.16,
+     "loss_points": 0.047
+    },
+    "checks": [
+     {
+      "metric": "goodput_percent",
+      "value": 0.0,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "rtt_p50_percent",
+      "value": -0.16,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "loss_points",
+      "value": 0.047,
+      "limit": 1.0,
+      "passed": true
+     }
+    ],
+    "passed": true
+   },
+   {
+    "key": "geoh",
+    "label": "Ka 静止轨道卫星（大雨）",
+    "rate": 6.4,
+    "rtt": 558.2265136398698,
+    "loss": 0.0013883588401624523,
+    "engine": {
+     "goodput": 2.19867806501848,
+     "rtt": 558.4715136398698,
+     "loss": 0.0013883588401624523
+    },
+    "kernel": {
+     "goodput": 3.3820899184287,
+     "loaded_rtt": 563.2685,
+     "transport": "TCP cubic",
+     "rtt": 558.0,
+     "rtt_p95": 727.8687499999994,
+     "loss": 0.0018024513338140008,
+     "pings": 150,
+     "runs": 8,
+     "goodput_runs": [
+      3.606,
+      2.988,
+      3.138,
+      3.08,
+      3.231,
+      3.449,
+      4.51,
+      3.055
+     ],
+     "standard_error": 0.177
+    },
+    "ns3": {
+     "goodput": 2.444,
+     "runs": 8
+    },
+    "metrics": {
+     "goodput_percent": -34.99,
+     "rtt_p50_percent": 0.08,
+     "loss_points": -0.041
+    },
+    "checks": [
+     {
+      "metric": "goodput_percent",
+      "value": -34.99,
+      "limit": 10.0,
+      "passed": false
+     },
+     {
+      "metric": "rtt_p50_percent",
+      "value": 0.08,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "loss_points",
+      "value": -0.041,
+      "limit": 1.0,
+      "passed": true
+     }
+    ],
+    "passed": false
+   },
+   {
+    "key": "geos",
+    "label": "Ka 静止轨道卫星（暴雨前沿）",
+    "rate": 3.5999999999999996,
+    "rtt": 558.2265136398698,
+    "loss": 0.01929819487465993,
+    "engine": {
+     "goodput": 0.3054220764583749,
+     "rtt": 558.6620691954254,
+     "loss": 0.01929819487465993
+    },
+    "kernel": {
+     "goodput": 0.5384613077334426,
+     "loaded_rtt": 568.1759999999999,
+     "transport": "TCP cubic",
+     "rtt": 559.0,
+     "rtt_p95": 733.9437499999998,
+     "loss": 0.020971633999803008,
+     "pings": 148,
+     "runs": 8,
+     "goodput_runs": [
+      0.856,
+      0.698,
+      0.392,
+      0.527,
+      0.476,
+      0.495,
+      0.409,
+      0.454
+     ],
+     "standard_error": 0.056
+    },
+    "ns3": {
+     "goodput": 0.3343,
+     "runs": 8
+    },
+    "metrics": {
+     "goodput_percent": -43.28,
+     "rtt_p50_percent": -0.06,
+     "loss_points": -0.167
+    },
+    "checks": [
+     {
+      "metric": "goodput_percent",
+      "value": -43.28,
+      "limit": 10.0,
+      "passed": false
+     },
+     {
+      "metric": "rtt_p50_percent",
+      "value": -0.06,
+      "limit": 10.0,
+      "passed": true
+     },
+     {
+      "metric": "loss_points",
+      "value": -0.167,
+      "limit": 1.0,
+      "passed": true
+     }
+    ],
+    "passed": false
+   }
+  ],
+  "passed": false
+ }
 }

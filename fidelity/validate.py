@@ -298,6 +298,21 @@ def satellite_rate_jutland(data=None):
     return _jutland("satellite_rate_jutland", ("down", "up"), "satellite", data)
 
 
+def correction(key):
+    """Round two scored again after the data cleaning and the fitter were repaired.  The data had been seen, so this explains
+    the failure and proves nothing; the recorded verdict stays."""
+    d, parts = load("rtt_rural_clean"), []
+    for link in (("satellite",) if key == "satellite_latency_site" else ("operator_a", "operator_b")):
+        value = d["rtt_ms"][d["link"] == link]
+        cut = len(value) // 5
+        law, fitter = (links.leo_rtt_law, site.fit_leo_rtt) if link == "satellite" else (links.cellular_rtt_law, site.fit_cellular_rtt)
+        x, c = law(fitter(value[:cut]))
+        simulated = np.interp(np.random.default_rng(29).random(20000), c, x)
+        parts.append({"name": link, "n": len(value) - cut, "metrics": _compare(simulated, value[cut:]), "ceiling": r3(ks_distance(value[:cut], value[cut:]))})
+    worst, limits = _worst(parts), PROTOCOL["second_round"]["tests"][key]["criteria"]
+    return {"reason": PROTOCOL["third_round"]["reason"], "metrics": worst, "parts": parts, "passed": all(abs(worst[k]) <= v for k, v in limits.items())}
+
+
 ROUND_THREE = (cellular_latency_jutland, satellite_latency_jutland, cellular_rate_jutland, satellite_rate_jutland)
 ROUND_TWO = (cellular_latency_site, satellite_latency_site, satellite_latency_fleet)
 TESTS = (cellular_coverage, cellular_adaptation, cellular_latency, wifi_signal, satellite_latency, shortwave_snr)
@@ -309,6 +324,9 @@ def main(rounds=(1, 2, 3)):
     results = [t for t in kept if t["round"] not in rounds]
     for number, tests in ((1, TESTS), (2, ROUND_TWO), (3, ROUND_THREE)):
         results += [{**test(), "round": number, "scored": time.strftime("%Y-%m-%d %H:%M:%S")} for test in tests] if number in rounds else []
+    for r in results:
+        if r["key"] in ("cellular_latency_site", "satellite_latency_site"):
+            r["correction"] = correction(r["key"])
     results.sort(key=lambda r: r["round"])
     payload = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "engine": ENGINE_VERSION, "protocol_version": PROTOCOL["version"], "tests": results}
     OUT.parent.mkdir(exist_ok=True)
@@ -316,6 +334,9 @@ def main(rounds=(1, 2, 3)):
     for r in results:
         if r["round"] in rounds:
             print(("PASS" if r["passed"] else "FAIL"), r["key"], f"n={r['n']}", r["metrics"], "ceiling", r["ceiling"], r.get("interval", ""), r.get("by_region", ""), r.get("share_within_limits", ""))
+        if "correction" in r:
+            print("corrected", r["key"], r["correction"]["passed"], [(p["name"], p["metrics"], p["ceiling"]) for p in r["correction"]["parts"]])
+        if r["round"] in rounds:
             for p in r.get("parts", []):
                 print("    ", "" if "passed" not in p else "ok  " if p["passed"] else "MISS", p["name"], p["n"], p["metrics"], "ceiling", p["ceiling"], p["measured"], p["simulated"], p["params"])
     return payload
@@ -324,4 +345,4 @@ def main(rounds=(1, 2, 3)):
 if __name__ == "__main__":
     import sys
 
-    main(tuple(int(v) for v in sys.argv[1:]) or (1, 2, 3))
+    main(tuple(int(v) for v in sys.argv[1:] if v != "0") if sys.argv[1:] else (1, 2, 3))

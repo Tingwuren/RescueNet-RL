@@ -232,6 +232,23 @@ def rtt_rural():
             "url": "https://doi.org/10.5281/zenodo.14620779", "licence": "CC BY-SA 4.0", "authors": "Aalborg University, COMMECT"}
 
 
+def rtt_rural_clean():
+    """The rural drive again without its fill-ins.  Used for the correction of round two, which is not blind evidence."""
+    from .site import clean
+
+    path = download(f"{ZENODO}/14620779/files/Mutli-connectivity_KPIs_Latency.zip/content", "rural/rural.zip")
+    rows = []
+    with zipfile.ZipFile(path) as zf:
+        for link, stem in (("operator_a", "Operator_A_RTT"), ("operator_b", "Operator_B_RTT"), ("satellite", "Satellite_RTT")):
+            columns, reader = _member_rows(zf, next(n for n in zf.namelist() if n.endswith(f"{stem}.csv")))
+            stamp, column = columns.index("Time"), columns.index("Latency (ms)")
+            kept = [(time.mktime(time.strptime(r[stamp].strip("'").split(".")[0], "%d-%b-%Y %H:%M:%S")) + float("0." + r[stamp].strip("'").split(".")[1]), float(r[column])) for r in reader if len(r) > column and _num(r[column]) != ""]
+            t, value = clean(*np.array(kept).T)
+            rows += [[link, round(a, 1), _num(b, 1)] for a, b in zip((t - t[0])[::3], value[::3])]
+    n = write_rows("rtt_rural_clean", ["link", "t", "rtt_ms"], rows)
+    return {"records": n, "sha256": sha256(path), "title": "Rural drive test, Denmark, 2023, fill-ins removed", "url": "https://doi.org/10.5281/zenodo.14620779", "licence": "CC BY-SA 4.0", "authors": "Aalborg University, COMMECT"}
+
+
 def _matlab_tables(blob):
     """Columns of every MATLAB table in a .mat file, in stored order.  Tables sit in the object section of the file."""
     import scipy.io
@@ -239,9 +256,8 @@ def _matlab_tables(blob):
     main = scipy.io.loadmat(io.BytesIO(blob))["__function_workspace__"].tobytes()
     end = 16 + int.from_bytes(main[12:16], "little")
     inner = scipy.io.loadmat(io.BytesIO(b"MATLAB 5.0 MAT-file".ljust(124, b" ") + main[:4] + main[8:end]))["__function_workspace__"]
-    cells = [c for c in inner["MCOS"][0, 0]["arr"].ravel()] if inner["MCOS"][0, 0].dtype.names else inner["MCOS"][0, 0].ravel()
     clock = None
-    for cell in cells:
+    for cell in inner["MCOS"][0, 0]["arr"][0].ravel():
         if cell.dtype == float and cell.size > 100:
             clock = cell.ravel()
         elif cell.dtype == object and cell.size >= 4 and cell.ravel()[0].dtype.kind == "u" and clock is not None:
@@ -285,7 +301,7 @@ def wifi_esp32():
 
 
 SOURCES = {"cellular_chongqing": cellular_chongqing, "cqi_valencia": cqi_valencia, "rtt_malaga": rtt_malaga, "hf_wspr": hf_wspr,
-           "leo_atlas": leo_atlas, "leo_atlas_v2": leo_atlas_v2, "rtt_rural": rtt_rural, "wifi_esp32": wifi_esp32, "jutland": jutland}
+           "leo_atlas": leo_atlas, "leo_atlas_v2": leo_atlas_v2, "rtt_rural": rtt_rural, "wifi_esp32": wifi_esp32, "jutland": jutland, "rtt_rural_clean": rtt_rural_clean}
 
 
 def main(names):
