@@ -141,6 +141,8 @@ python train.py \
 
 ## Web 仪表盘（Vue + FastAPI）
 
+指挥态势、灾情模型与画面见 [灾情孪生与指挥态势开发说明](docs/灾情孪生与指挥态势开发说明.md)，与真实网络的对比见 [仿真与实网对比验证说明](docs/仿真与实网对比验证说明.md)。
+
 为了让非命令行用户也能操作训练和测试流程，新增了一个基于 FastAPI + Vue3 的前端界面：
 
 1. **启动后端 API**
@@ -211,7 +213,7 @@ cd frontend && npm run dev
 
 启动后可分别检查：
 
-- RescueNet API：`http://localhost:8000/api/health`
+- 后端 API：`http://localhost:8000/api/health`
 - ns-3 API：`http://localhost:8001/api/health`
 - 前端开发页：Vite 默认地址（通常为 `http://localhost:5173`）
 - ns-3 原生回放页：`http://localhost:8080/index.html`（如果你另外启动了静态文件服务）
@@ -230,7 +232,7 @@ VITE_NS3_WEB_BASE=http://localhost:8080/index.html
 
 如果未显式配置，前端会按当前页面主机名自动回退到：
 
-- RescueNet API：`http://<host>:8000/api`
+- 后端 API：`http://<host>:8000/api`
 - ns-3 API：`http://<host>:8001/api`
 - ns-3 原生页：`http://<host>:8080/index.html`
 

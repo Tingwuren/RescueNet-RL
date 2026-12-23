@@ -814,7 +814,7 @@ export class TwinScene {
     const due = this.windows.filter((w) => !w.lost && now - (w.last || 0) > 1 / Math.max(w.fps || 8, 0.5)).sort((a, b) => (a.last || 0) - (b.last || 0))[0];
     if (!due) return;
     due.last = now;
-    const hidden = [this.rain, this.halo, this.spot, this.ghost, this.people, this.pulses, ...Object.values(this.lines).map((l) => l.mesh)].map((m) => [m, m.visible]);
+    const hidden = [this.rain, this.signal.mesh, this.halo, this.spot, this.ghost, this.people, this.pulses, ...Object.values(this.lines).map((l) => l.mesh)].map((m) => [m, m.visible]);
     const own = this.devices.get(due.id)?.group;
     hidden.slice(1).forEach(([m]) => { m.visible = false; });
     if (own) own.visible = false;

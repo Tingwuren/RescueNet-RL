@@ -809,47 +809,48 @@ class World:
         self.say(f"{d.name} 出动", "info", d.id)
 
     def optimise(self):
-        """Hill-climb the hover points of airborne stations for weighted coverage.  Returns moves, applies none."""
+        """Hill-climb the hover points of airborne stations for people served, seats included.  Returns moves, applies none."""
         flying = [d for d in self.devices.values() if d.kind == "uav" and d.working and d.agl > 20]
         if not flying:
             raise ValueError("没有在空的无人机基站")
-        fixed = [d for d in self._stations() if d not in flying]
+        stations = [d for d in self._stations() if d not in flying] + flying
+        first = len(stations) - len(flying)
         users = np.c_[self.ux, self.uy, self.scene.ground(self.ux, self.uy) + 1.5]
-        base = self.coverage_matrix(fixed).max(0) if fixed else np.full(len(users), -200.0)
-        cell = radio.CELLS["uav700"]
-        relays = np.array([self.position(d) for d in self.devices.values() if d.working and "mesh" in d.radios and d not in flying])
-
-        def reach(point):
-            return radio.cell_rsrp(self.scene, point, users, cell, True)[0]
+        power = self.coverage_matrix(stations).copy()
+        routed = np.array([self.routes.get(d.id) is not None for d in stations])
+        relays = [d for d in self.devices.values() if d.working and "mesh" in d.radios and d not in flying]
+        places, air = np.array([self.position(d) for d in relays]).reshape(-1, 3), np.zeros(len(relays), bool)
 
         def linked(point):
             if not len(relays):
                 return True
-            _, snr, _, _ = radio.mesh_budget(self.scene, np.repeat(point[None], len(relays), 0), relays, np.ones(len(relays), bool), np.zeros(len(relays), bool))
+            _, snr, _, _ = radio.mesh_budget(self.scene, np.repeat(point[None], len(relays), 0), places, ~air, air)
             return bool((snr > 9).any())
 
-        spots = {d.id: self.position(d) for d in flying}
-        signal = {k: reach(p) for k, p in spots.items()}
-
         def value(levels):
-            best = np.maximum(base, np.max(list(levels.values()), axis=0))
-            covered = best > radio.ATTACH_RSRP + 4
-            return float((self.priority * covered).sum() + 0.05 * (self.priority * np.clip(best + 118, 0, 40) / 40).sum())
+            serving = self._associate(stations, levels, routed)[0]
+            online = (serving >= 0) & np.append(routed, False)[serving]
+            return float((self.priority * online).sum() + 0.02 * np.clip(levels.max(0) + 118, 0, 40).sum() / 40), int(online.sum())
 
-        start = current = value(signal)
-        for reach_m in (420.0, 210.0, 100.0):
+        spots = [self.position(d) for d in flying]
+        (current, before), after = value(power), None
+        for reach in (420.0, 210.0, 100.0):
             for _ in range(2):
-                for name in spots:
-                    options = [spots[name] + [reach_m * math.cos(a), reach_m * math.sin(a), 0] for a in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
-                    for option in options:
+                moved = False
+                for k in range(len(flying)):
+                    for a in np.linspace(0, 2 * np.pi, 8, endpoint=False):
+                        option = spots[k] + [reach * math.cos(a), reach * math.sin(a), 0]
                         if not (30 < option[0] < self.scene.size - 30 and 30 < option[1] < self.scene.size - 30):
                             continue
                         option[2] = float(self.scene.ground(option[0], option[1])) + 120.0
-                        trial = {**signal, name: reach(option)}
-                        score = value(trial)
+                        trial = power.copy()
+                        trial[first + k] = radio.cell_rsrp(self.scene, option, users, radio.CELLS[flying[k].cell], True)[0]
+                        score, online = value(trial)
                         if score > current + 0.5 and linked(option):
-                            current, signal, spots[name] = score, trial, option
-        return [{"id": k, "x": float(p[0]), "y": float(p[1]), "agl": 120.0} for k, p in spots.items()], start, current
+                            current, after, power, spots[k], moved = score, online, trial, option, True
+                if not moved:
+                    break
+        return [{"id": d.id, "x": float(p[0]), "y": float(p[1]), "agl": 120.0} for d, p in zip(flying, spots)], before, before if after is None else after
 
     def apply_moves(self, moves, start, end):
         for m in moves:
@@ -859,7 +860,7 @@ class World:
                 for p in self.plan:
                     if p["id"] == d.id:
                         p.update(x=m["x"], y=m["y"], agl=m["agl"])
-        self.say(f"机位寻优完成：加权覆盖得分 {start:.0f} → {end:.0f}，{len(moves)} 架无人机正在调整", "good")
+        self.say(f"机位寻优完成：预计在线 {start} → {end} 人，{len(moves)} 架无人机正在调整" if end > start else "机位寻优完成：当前机位已接近最优", "good")
 
     # -- analysis: nothing below changes the situation --------------------------------------
     def signal_field(self, n=96):
