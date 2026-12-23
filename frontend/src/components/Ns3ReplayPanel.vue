@@ -11,13 +11,10 @@
         @click="handleCanvasClick"
       ></canvas>
     </div>
-    <span class="map-attribution">Imagery: Esri, Vantor, Earthstar Geographics, GIS User Community</span>
+    <span class="map-attribution">灾例所在地卫星影像：Copernicus Sentinel-2，底图仅示意位置</span>
 
     <header class="top-bar glass-panel">
-      <div class="logo">
-        <div class="logo-icon">SAT</div>
-        <span class="logo-text">应急通信仿真实验平台</span>
-      </div>
+      <div class="logo"><span class="logo-text">场景回放</span></div>
       <div class="top-center">
         <div class="experiment-select">
           <select
@@ -37,6 +34,7 @@
         <button type="button" class="btn btn-outline" :disabled="loadingSessions" @click="refreshReplaySessions">
           {{ loadingSessions ? "同步中" : "刷新" }}
         </button>
+        <a class="btn btn-outline" :class="{ 'btn--off': !activeSessionId }" :href="activeSessionId ? `#/command?world=${encodeURIComponent(`replay:${activeSessionId}`)}` : undefined">在三维场景中推演</a>
         <button type="button" class="btn btn-outline" :disabled="!activeSession" @click="evidenceOpen = true">执行核验</button>
         <button type="button" class="btn btn-outline" :disabled="!activeSession" @click="resetPlayback">复位</button>
         <button type="button" class="btn btn-primary" :disabled="!activeSession" @click="togglePlayback">
@@ -46,7 +44,7 @@
     </header>
 
     <div class="settings-bar glass-panel">
-      <div class="settings-title">全局参数调试</div>
+      <div class="settings-title">方案概况</div>
       <label class="setting-group">
         <span class="setting-label">总帧数</span>
         <input class="setting-input" type="text" :value="activeSession?.frameCount || 0" readonly />
@@ -86,7 +84,7 @@
     </div>
 
     <aside class="left-panel glass-panel">
-      <div class="panel-header">网络实时遥测</div>
+      <div class="panel-header">网络指标</div>
       <div class="panel-content">
         <div class="stat-row">
           <div class="stat-card">
@@ -126,18 +124,18 @@
     </aside>
 
     <aside class="right-panel glass-panel">
-      <div class="panel-header">装备编队状态</div>
+      <div class="panel-header">装备状态</div>
       <div class="panel-content">
         <div v-for="item in equipmentCards" :key="item.key" class="equipment-item">
           <div class="equipment-left">
             <div class="equipment-icon" :style="{ color: item.color, background: item.color }"></div>
             <div>
               <div class="equipment-name">{{ item.label }}</div>
-              <div class="equipment-count">{{ item.online }}/{{ item.total }} ACTIVE</div>
+              <div class="equipment-count">{{ item.online }} / {{ item.total }} 台在线</div>
             </div>
           </div>
           <div class="equipment-status" :class="item.online > 0 ? 'online' : 'offline'">
-            {{ item.online > 0 ? "ACTIVE" : "OFFLINE" }}
+            {{ item.online > 0 ? "在线" : "未部署" }}
           </div>
         </div>
       </div>
@@ -177,14 +175,14 @@
     </section>
 
     <aside class="legend glass-panel" aria-label="物理节点图例">
-      <div class="legend-title">物理节点标识</div>
-      <div class="legend-item"><span class="legend-dot legend-dot--user"></span> 用户终端 (USER)</div>
-      <div class="legend-item"><span class="legend-dot legend-dot--macro"></span> 宏基站 (MACRO)</div>
-      <div class="legend-item"><span class="legend-dot legend-dot--manpack"></span> 背负基站 (MANPACK)</div>
-      <div class="legend-item"><span class="legend-dot legend-dot--small-cell"></span> 微基站 (SMALL_CELL)</div>
-      <div class="legend-item"><span class="legend-dot legend-dot--relay"></span> 中继节点 (RELAY)</div>
-      <div class="legend-title legend-title--links">空间链路标识</div>
-      <div class="legend-item"><span class="legend-line legend-line--mesh"></span> D2D / Mesh 链路</div>
+      <div class="legend-title">节点</div>
+      <div class="legend-item"><span class="legend-dot legend-dot--user"></span> 用户终端</div>
+      <div class="legend-item"><span class="legend-dot legend-dot--macro"></span> 宏基站</div>
+      <div class="legend-item"><span class="legend-dot legend-dot--manpack"></span> 背负基站</div>
+      <div class="legend-item"><span class="legend-dot legend-dot--small-cell"></span> 微基站</div>
+      <div class="legend-item"><span class="legend-dot legend-dot--relay"></span> 中继节点</div>
+      <div class="legend-title legend-title--links">链路</div>
+      <div class="legend-item"><span class="legend-line legend-line--mesh"></span> Mesh 链路</div>
       <div class="legend-item"><span class="legend-line legend-line--backhaul"></span> 骨干回传链路</div>
     </aside>
 
@@ -202,11 +200,11 @@
       />
       <div class="time-display"><span class="current">{{ maxTimeDisplay }}</span>s</div>
       <div class="playback-controls">
-        <button type="button" class="control-btn" :disabled="!activeSession" title="复位" @click="jumpToStart">⏮</button>
+        <button type="button" class="control-btn" :disabled="!activeSession" title="回到开头" aria-label="回到开头" @click="jumpToStart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2.500v14H6zM20 5v14L10 12z" /></svg></button>
         <button type="button" class="control-btn" :class="{ active: playing }" :disabled="!activeSession" @click="togglePlayback">
-          {{ playing ? "⏸" : "▶" }}
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="playing ? 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z' : 'M7 4.500v15L20 12z'" /></svg>
         </button>
-        <button type="button" class="control-btn" :disabled="!activeSession" title="直达结束" @click="jumpToEnd">⏭</button>
+        <button type="button" class="control-btn" :disabled="!activeSession" title="跳到结尾" aria-label="跳到结尾" @click="jumpToEnd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.500 5H18v14h-2.500zM4 5v14l10-7z" /></svg></button>
       </div>
     </div>
 
@@ -226,6 +224,7 @@
 </template>
 
 <script setup>
+import { siteImage } from "../utils/siteImage";
 import iconMacro from "../assets/scene/icon-macro.png";
 import iconManpack from "../assets/scene/icon-manpack.png";
 import iconSmall from "../assets/scene/icon-small.png";
@@ -669,18 +668,25 @@ const nativeStatusDotClass = computed(() => {
   return "green";
 });
 
+// judged by the physical engine, not by the claim stored with the plan
+const reachText = computed(() => {
+  if (!physical.value) return "正在核算物理覆盖";
+  const share = physical.value.coverage;
+  return share >= 0.9 ? "宽带覆盖已恢复" : share >= 0.6 ? "宽带覆盖部分恢复" : "多数用户仍无宽带";
+});
+
 const nativeStatusText = computed(() => {
   if (!activeSession.value) return "通信枢纽运行正常";
-  if (nativePhaseKey.value === "disaster") return "极端灾害爆发 | 宏网熔断";
-  if (nativePhaseKey.value === "restored") return "通信网络已恢复 | 覆盖稳定";
-  return "应急链路重构中 | 网络恢复推进";
+  if (nativePhaseKey.value === "disaster") return "灾后，公网中断";
+  if (nativePhaseKey.value === "restored") return reachText.value;
+  return "应急设备部署中";
 });
 
 const nativeAlertText = computed(() => {
   if (!activeSession.value) return "请选择后端场景回放记录";
-  if (nativePhaseKey.value === "disaster") return "监测到极端灾害 | 宏基站受损 | 应急自组网协议已激活";
-  if (nativePhaseKey.value === "restored") return "主干链路已恢复 | 宏站回传重建 | 通信网络趋于稳定";
-  return "应急链路接管中 | 回传骨干重建 | 覆盖持续回升";
+  if (nativePhaseKey.value === "disaster") return "灾害发生，宏基站受损";
+  if (nativePhaseKey.value === "restored") return `部署完成，${reachText.value}`;
+  return "应急设备逐台部署，覆盖回升中";
 });
 
 const phaseKey = computed(() => {
@@ -973,15 +979,15 @@ const localReplayTerminalEntries = computed(() => {
   }
 
   if (!activeSession.value) {
-    return [{ level: "SYSTEM", text: "> SYSTEM INTIALIZED..." }];
+    return [{ level: "SYSTEM", text: "> 回放终端已就绪" }];
   }
 
   if (!hasReplayStarted.value) {
     return [
-      { level: "SYSTEM", text: "> SYSTEM INTIALIZED..." },
+      { level: "SYSTEM", text: "> 回放终端已就绪" },
       {
         level: "SYSTEM",
-        text: `[T+0.00s][SYS_INIT] 数字孪生框架构建完毕，已加载 ${activeSession.value.title}。`,
+        text: `[T+0.00s][INIT] 场景已构建，加载 ${activeSession.value.title}。`,
       },
     ];
   }
@@ -1197,7 +1203,7 @@ function syncReplayTerminalEntries(entries = []) {
   const pendingEntries = [];
   entries.forEach((entry) => {
     const text = displayAlgorithmText(displayDeviceText(entry?.text));
-    if (!text || text === "> SYSTEM INTIALIZED...") return;
+    if (!text || text === "> 回放终端已就绪") return;
     const key = replayTerminalKey(text);
     if (syncedReplayTerminalKeys.has(key)) return;
     syncedReplayTerminalKeys.add(key);
@@ -1772,22 +1778,31 @@ function drawMapFrame(ctx, transform, timestamp) {
   ctx.rect(x, y, width, height);
   ctx.clip();
 
-  const hasTileMap = drawScenarioTileMap(ctx, x, y, width, height, timestamp);
-  if (!hasTileMap && scenarioMapReady && scenarioMapImage) {
+  const picture = sitePicture();
+  if (picture) { // the real place, filling the frame without stretching
+    const share = Math.min(picture.width / width, picture.height / height);
     ctx.save();
-    ctx.filter = "invert(95%) hue-rotate(180deg) brightness(0.6) contrast(1.2) grayscale(0.2)";
-    ctx.globalAlpha = 0.82;
-    ctx.drawImage(scenarioMapImage, x, y, width, height);
+    ctx.filter = "brightness(0.62) saturate(0.85)";
+    ctx.drawImage(picture, (picture.width - width * share) / 2, (picture.height - height * share) / 2, width * share, height * share, x, y, width, height);
     ctx.restore();
-  } else if (!hasTileMap) {
+  } else {
     drawScenarioFallbackMap(ctx, x, y, width, height, timestamp);
   }
-
   drawScenarioGridLayer(ctx, x, y, width, height, timestamp);
-  drawScenarioMapOverlay(ctx, x, y, width, height, timestamp);
-  ctx.fillStyle = scenarioTheme.value.tint;
-  ctx.fillRect(x, y, width, height);
   ctx.restore();
+}
+
+const sitePictures = new Map();
+function sitePicture() {
+  const url = siteImage(activeSession.value?.scenarioName, activeSession.value?.scenario?.disaster_type);
+  let entry = sitePictures.get(url);
+  if (!entry) {
+    entry = { image: new Image(), ready: false };
+    entry.image.onload = () => { entry.ready = true; markRenderDirty({ map: true }); };
+    entry.image.src = url;
+    sitePictures.set(url, entry);
+  }
+  return entry.ready ? entry.image : null;
 }
 
 function drawScenarioTileMap(ctx, x, y, width, height, timestamp) {
@@ -2871,7 +2886,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.replay-evidence-overlay{position:absolute;inset:0;z-index:5000;background:rgba(251, 252, 250, 0.6);display:grid;place-items:center}.replay-evidence-dialog{width:900px;max-height:88%;overflow:auto;padding:24px;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;color:var(--text-1)}.replay-evidence-dialog header{display:flex;justify-content:space-between;align-items:center}.replay-evidence-dialog button{min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg-1);color:var(--text-1);cursor:pointer}.replay-evidence-actions{display:flex;gap:14px;margin-top:16px}
+.replay-evidence-overlay{position:absolute;inset:0;z-index:5000;background:rgba(13, 19, 22, 0.6);display:grid;place-items:center}.replay-evidence-dialog{width:900px;max-height:88%;overflow:auto;padding:24px;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;color:var(--text-1)}.replay-evidence-dialog header{display:flex;justify-content:space-between;align-items:center}.replay-evidence-dialog button{min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg-1);color:var(--text-1);cursor:pointer}.replay-evidence-actions{display:flex;gap:14px;margin-top:16px}
 
 .scenario-replay {
   position: relative;
@@ -2891,7 +2906,7 @@ onBeforeUnmount(() => {
   z-index: 15;
   max-width: calc(100% - 680px);
   padding: 3px 6px;
-  background: rgba(251, 252, 250, 0.88);
+  background: rgba(13, 19, 22, 0.88);
   color: var(--text-1);
   font-size: 11px;
   line-height: 16px;
@@ -2925,21 +2940,21 @@ onBeforeUnmount(() => {
   background:
     linear-gradient(90deg, var(--accent-soft), transparent 22%, transparent 78%, var(--accent-soft)),
     radial-gradient(circle at 50% 42%, var(--accent-soft), transparent 34%),
-    linear-gradient(180deg, rgba(251, 252, 250, 0.22), transparent 18%, rgba(251, 252, 250, 0.76));
+    linear-gradient(180deg, rgba(13, 19, 22, 0.22), transparent 18%, rgba(13, 19, 22, 0.76));
   box-shadow: inset 0 0 120px var(--line);
 }
 
 .scenario-replay--damaged .replay-map__scan {
   background:
     radial-gradient(circle at 48% 42%, var(--bad-soft), transparent 32%),
-    linear-gradient(180deg, rgba(251, 252, 250, 0.28), transparent 18%, rgba(251, 252, 250, 0.8));
+    linear-gradient(180deg, rgba(13, 19, 22, 0.28), transparent 18%, rgba(13, 19, 22, 0.8));
 }
 
 .scenario-replay--recovery .replay-map__scan,
 .scenario-replay--completed .replay-map__scan {
   background:
     radial-gradient(circle at 50% 42%, var(--ok-soft), transparent 34%),
-    linear-gradient(180deg, rgba(251, 252, 250, 0.24), transparent 18%, rgba(251, 252, 250, 0.74));
+    linear-gradient(180deg, rgba(13, 19, 22, 0.24), transparent 18%, rgba(13, 19, 22, 0.74));
 }
 
 .replay-map__grid-label,
@@ -2977,8 +2992,8 @@ onBeforeUnmount(() => {
   padding: 0 18px 0 22px;
   border: 1px solid var(--line);
   background:
-    linear-gradient(90deg, rgba(251, 252, 250, 0.92), var(--accent-soft)),
-    rgba(251, 252, 250, 0.82);
+    linear-gradient(90deg, rgba(13, 19, 22, 0.92), var(--accent-soft)),
+    rgba(13, 19, 22, 0.82);
   box-shadow: 0 0 28px var(--line), inset 0 0 26px var(--line);
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%);
 }
@@ -3048,8 +3063,8 @@ onBeforeUnmount(() => {
 .node-popover {
   border: 1px solid var(--line);
   background:
-    linear-gradient(135deg, rgba(251, 252, 250, 0.92), rgba(251, 252, 250, 0.62)),
-    rgba(251, 252, 250, 0.86);
+    linear-gradient(135deg, rgba(13, 19, 22, 0.92), rgba(13, 19, 22, 0.62)),
+    rgba(13, 19, 22, 0.86);
   box-shadow: 0 0 28px var(--line), inset 0 0 24px var(--line-soft);
   backdrop-filter: none;
 }
@@ -3100,7 +3115,7 @@ onBeforeUnmount(() => {
   padding: 11px 12px;
   border: 1px solid var(--line-soft);
   border-radius: 4px;
-  background: rgba(251, 252, 250, 0.72);
+  background: rgba(13, 19, 22, 0.72);
   color: var(--text-1);
   text-align: left;
 }
@@ -3153,7 +3168,7 @@ onBeforeUnmount(() => {
   margin-bottom: 8px;
   padding: 0 10px;
   text-align: left;
-  background: rgba(251, 252, 250, 0.72);
+  background: rgba(13, 19, 22, 0.72);
 }
 
 .phase-rail button i {
@@ -3286,8 +3301,8 @@ onBeforeUnmount(() => {
   padding: 13px 12px 10px;
   border: 1px solid var(--line-soft);
   background:
-    linear-gradient(180deg, var(--accent-soft), rgba(251, 252, 250, 0.72)),
-    rgba(251, 252, 250, 0.86);
+    linear-gradient(180deg, var(--accent-soft), rgba(13, 19, 22, 0.72)),
+    rgba(13, 19, 22, 0.86);
   box-shadow: inset 0 0 18px var(--line-soft);
 }
 
@@ -3337,7 +3352,7 @@ onBeforeUnmount(() => {
   min-height: 80px;
   padding: 10px;
   border: 1px solid var(--line-soft);
-  background: rgba(251, 252, 250, 0.78);
+  background: rgba(13, 19, 22, 0.78);
 }
 
 .native-equipment-grid img {
@@ -3441,7 +3456,7 @@ onBeforeUnmount(() => {
   height: 160px;
   overflow: auto;
   padding: 12px 16px;
-  background: rgba(251, 252, 250, 0.9);
+  background: rgba(13, 19, 22, 0.9);
   color: var(--text-1);
   font-family: Consolas, Monaco, monospace;
   font-size: 12px;
@@ -3505,7 +3520,7 @@ onBeforeUnmount(() => {
   padding: 12px 20px;
   transform: translateX(-50%);
   border: 1px solid var(--bad-line);
-  background: rgba(251, 252, 250, 0.78);
+  background: rgba(13, 19, 22, 0.78);
   color: var(--text-1);
   box-shadow: none;
   opacity: 0;
@@ -3552,7 +3567,7 @@ onBeforeUnmount(() => {
 .layer-switches button {
   width: 100%;
   text-align: left;
-  background: rgba(251, 252, 250, 0.72);
+  background: rgba(13, 19, 22, 0.72);
 }
 
 .layer-switches button.active {
@@ -3595,7 +3610,7 @@ onBeforeUnmount(() => {
   padding: 14px 18px;
   transform: translate(-50%, -50%);
   border: 1px solid var(--bad-line);
-  background: rgba(251, 252, 250, 0.86);
+  background: rgba(13, 19, 22, 0.86);
   color: var(--text-1);
 }
 
@@ -3669,12 +3684,12 @@ onBeforeUnmount(() => {
   --warning: var(--warn);
   --danger: var(--bad);
   --bg-base: var(--bg-2);
-  --bg-panel: rgba(251, 252, 250, 0.75);
+  --bg-panel: rgba(13, 19, 22, 0.75);
   --text-main: var(--text-1);
   --text-muted: var(--text-3);
   --border-glow: var(--line);
   --border-panel: var(--line-soft);
-  --shadow-panel: 0 8px 32px rgba(251, 252, 250, 0.6);
+  --shadow-panel: 0 8px 32px rgba(13, 19, 22, 0.6);
   --glow-text: 0 0 10px var(--accent);
   --c-user: var(--ok);
   --c-macro: var(--accent);
@@ -3751,7 +3766,7 @@ onBeforeUnmount(() => {
   height: 64px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border-glow);
-  background: linear-gradient(180deg, rgba(251, 252, 250, 0.9), rgba(251, 252, 250, 0.5));
+  background: linear-gradient(180deg, rgba(13, 19, 22, 0.9), rgba(13, 19, 22, 0.5));
 }
 
 .logo,
@@ -3810,7 +3825,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-panel);
   border-radius: 6px;
   outline: none;
-  background: rgba(251, 252, 250, 0.4);
+  background: rgba(13, 19, 22, 0.4);
   color: var(--text-main);
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 13px;
@@ -3896,7 +3911,7 @@ onBeforeUnmount(() => {
   height: 56px;
   padding: 0 24px;
   border-bottom: 1px solid var(--border-panel);
-  background: rgba(251, 252, 250, 0.85);
+  background: rgba(13, 19, 22, 0.85);
   color: var(--text-main);
   font-size: 12px;
 }
@@ -3923,7 +3938,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-panel);
   border-radius: 4px;
   outline: none;
-  background: rgba(251, 252, 250, 0.5);
+  background: rgba(13, 19, 22, 0.5);
   color: var(--primary);
   font-family: "JetBrains Mono", Consolas, monospace;
   text-align: center;
@@ -3992,7 +4007,7 @@ onBeforeUnmount(() => {
   padding: 12px;
   border: 1px solid var(--border-panel);
   border-radius: 8px;
-  background: rgba(251, 252, 250, 0.3);
+  background: rgba(13, 19, 22, 0.3);
 }
 
 .stat-card.full {
@@ -4106,13 +4121,13 @@ onBeforeUnmount(() => {
   margin-bottom: 8px;
   border: 1px solid transparent;
   border-radius: 8px;
-  background: rgba(251, 252, 250, 0.2);
+  background: rgba(13, 19, 22, 0.2);
   transition: all 0.2s;
 }
 
 .equipment-item:hover {
   border-color: var(--border-panel);
-  background: rgba(251, 252, 250, 0.4);
+  background: rgba(13, 19, 22, 0.4);
 }
 
 .equipment-left {
@@ -4179,7 +4194,7 @@ onBeforeUnmount(() => {
   height: 50px;
   padding: 12px 20px;
   border-bottom: 1px solid var(--border-panel);
-  background: rgba(251, 252, 250, 0.2);
+  background: rgba(13, 19, 22, 0.2);
 }
 
 .log-title {
@@ -4200,7 +4215,7 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-panel);
   border-radius: 20px;
   outline: none;
-  background: rgba(251, 252, 250, 0.5);
+  background: rgba(13, 19, 22, 0.5);
   color: var(--text-main);
   font-size: 12px;
   transition: 0.3s;
@@ -4336,7 +4351,7 @@ onBeforeUnmount(() => {
   height: 70px;
   padding: 0 30px;
   border-top: 1px solid var(--border-glow);
-  background: linear-gradient(0deg, rgba(251, 252, 250, 0.95), rgba(251, 252, 250, 0.7));
+  background: linear-gradient(0deg, rgba(13, 19, 22, 0.95), rgba(13, 19, 22, 0.7));
 }
 
 .time-display {
@@ -4562,4 +4577,7 @@ onBeforeUnmount(() => {
   top: 50%;
   transform: translate(-50%, -50%);
 }
+.control-btn svg { width: 20px; height: 20px; fill: currentColor; }
+.btn--off { opacity: .45; pointer-events: none; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 </style>

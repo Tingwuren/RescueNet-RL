@@ -19,6 +19,7 @@ import numpy as np
 from . import links, radio
 from .hazard import FLIGHT_WIND, FORD, PEOPLE_LIMIT, SITE_LIMIT, Hazard, pack_depth
 from .scene import shared_scene
+from .transport import tcp_goodput
 
 KINDS = {  # label, cell, extra radios, antenna height, cruise speed (m/s)
     "core": ("应急指挥中心", None, ("fiber", "mesh", "geo", "leo", "hf"), 134.0, 0.0),
@@ -585,8 +586,9 @@ class World:
         ok = math.prod(1 - l["error"] for l in hops)
         # mission video is admitted ahead of public traffic, so at least a tenth of every hop stays reachable
         spare = min(l["rate"] * max(1 - l.get("utilisation", 0.0), 0.1) for l in hops)
-        return {"path": route["path"], "types": [l["type"] for l in hops], "latency": sum(self._hop_latency(l) for l in hops), "error": 1 - ok,
-                "capacity": min(l["rate"] for l in hops), "spare": spare}
+        latency = sum(self._hop_latency(l) for l in hops)
+        return {"path": route["path"], "types": [l["type"] for l in hops], "latency": latency, "error": 1 - ok,
+                "capacity": min(l["rate"] for l in hops), "spare": spare, "tcp": tcp_goodput(spare, 2 * latency, 1 - ok)}
 
     # -- indicators -------------------------------------------------------------------
     def _measure(self):

@@ -37,7 +37,7 @@
         <div class="info-pill info-pill--region" :title="regionText">{{ regionText }}</div>
         <div class="info-pill info-pill--span" :title="spanText">{{ spanText }}</div>
 
-        <img class="satellite-map" :src="baseMap" alt="" />
+        <img class="satellite-map" :src="siteImage(currentScenario.disaster_type, scenarioName)" alt="" />
         <div v-if="mapTiles.length" class="tile-map" aria-hidden="true">
           <img
             v-for="tile in mapTiles"
@@ -515,7 +515,7 @@
 </template>
 
 <script setup>
-import baseMap from "../assets/scene/base-map.jpg";
+import { siteImage } from "../utils/siteImage";
 import { computed, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
 import axios from "axios";
 
@@ -924,7 +924,7 @@ const spanText = computed(() => {
   }
   return `实际跨度：约 ${formatDistance(regionMetrics.value.widthKm)} × ${formatDistance(
     regionMetrics.value.heightKm
-  )} 单网格约 ${formatDistance(regionMetrics.value.cellWidthKm)} × ${formatDistance(regionMetrics.value.cellHeightKm)}`;
+  )} 单网格约 ${formatDistance(regionMetrics.value.cellWidthKm)} × ${formatDistance(regionMetrics.value.cellHeightKm)}（底图示意灾例所在地）`;
 });
 
 const matchingCheckpoint = computed(() =>
@@ -3671,7 +3671,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-color: #b3c2bb transparent;
+  scrollbar-color: #46555b transparent;
   scrollbar-width: thin;
   z-index: 2;
 }
@@ -3759,7 +3759,7 @@ onBeforeUnmount(() => {
   height: 40px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(251, 252, 250, 0.18);
+  background: rgba(13, 19, 22, 0.18);
   color: var(--text-1);
   font-size: 16px;
   z-index: 20;
@@ -3790,7 +3790,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border: 1px solid var(--accent-line);
   border-radius: 10px;
-  background: rgba(251, 252, 250, 0.08);
+  background: rgba(13, 19, 22, 0.08);
   color: var(--accent);
   font-size: 16px;
   line-height: 36px;
@@ -3812,6 +3812,7 @@ onBeforeUnmount(() => {
 }
 
 .satellite-map {
+  filter: brightness(.82) saturate(.9);
   position: absolute;
   left: 1px;
   top: 53px;
@@ -4857,7 +4858,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background:
     radial-gradient(circle at 18% 20%, var(--bg-1), transparent 28%),
-    radial-gradient(circle at 76% 68%, rgba(251, 252, 250, 0.28), transparent 32%),
+    radial-gradient(circle at 76% 68%, rgba(13, 19, 22, 0.28), transparent 32%),
     linear-gradient(180deg, var(--bg-2), var(--bg-2) 56%, var(--bg-2));
   box-shadow: inset 0 0 0 1px var(--line-soft);
 }

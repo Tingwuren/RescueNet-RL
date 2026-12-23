@@ -258,7 +258,7 @@ onMounted(() => {
   border-radius: 8px;
   border: 1px solid var(--line);
   background:
-    linear-gradient(180deg, rgba(251, 252, 250, 0.98), rgba(251, 252, 250, 0.94)),
+    linear-gradient(180deg, rgba(13, 19, 22, 0.98), rgba(13, 19, 22, 0.94)),
     radial-gradient(circle at top left, var(--accent-soft), transparent 34%);
   box-shadow: inset 0 1px 0 var(--line-soft);
   font-family: "Cascadia Code", "SFMono-Regular", "Menlo", "Consolas", monospace;
@@ -266,7 +266,7 @@ onMounted(() => {
   line-height: 1.72;
   color: var(--text-1);
   text-align: left;
-  scrollbar-color: #b3c2bb transparent;
+  scrollbar-color: #46555b transparent;
   scrollbar-width: thin;
 }
 

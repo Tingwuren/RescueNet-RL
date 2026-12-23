@@ -1184,7 +1184,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-color: #b3c2bb transparent;
+  scrollbar-color: #46555b transparent;
   scrollbar-width: thin;
   z-index: 2;
 }

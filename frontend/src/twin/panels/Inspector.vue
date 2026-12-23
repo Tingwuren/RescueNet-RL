@@ -1,6 +1,6 @@
 <template>
   <section class="unit" :aria-label="`${device.name} 的链路与操作`">
-    <header><h2>{{ device.name }}</h2><span>{{ device.label }}</span><strong :class="tone">{{ stateText }}</strong></header>
+    <header><h2>{{ device.name }}</h2><span>{{ device.label }}<template v-if="device.kind === 'uav'">，离地 {{ fixed(device.agl, 0) }} m</template></span><strong :class="tone">{{ stateText }}</strong></header>
     <div class="acts">
       <button v-if="device.working && device.kind !== 'core'" type="button" class="main" @click="$emit('board', device.id)">{{ device.kind === "uav" ? "登机驾驶" : "设备视角" }}</button>
       <button v-if="device.kind === 'uav' && device.agl < 5 && device.powered" type="button" @click="$emit('command', 'takeoff', { id: device.id })">起飞</button>
@@ -15,8 +15,7 @@
       <div v-if="access"><dt>接入</dt><dd class="num">{{ access.users }}<small>/ {{ device.max_users }}</small></dd></div>
       <div v-if="route"><dt>单程时延</dt><dd class="num">{{ fixed(route.latency) }}<small>ms</small></dd></div>
       <div v-if="route"><dt>剩余容量</dt><dd class="num">{{ rateText(route.spare).split(" ")[0] }}<small>{{ rateText(route.spare).split(" ")[1] }}</small></dd></div>
-      <div v-if="device.kind === 'uav'"><dt>离地</dt><dd class="num">{{ fixed(device.agl, 0) }}<small>m</small></dd></div>
-      <div v-else-if="access"><dt>接入电平</dt><dd class="num">{{ access.rsrp ?? "—" }}<small>dBm</small></dd></div>
+      <div v-if="route"><dt>单流 TCP</dt><dd class="num">{{ rateText(route.tcp).split(" ")[0] }}<small>{{ rateText(route.tcp).split(" ")[1] }}</small></dd></div>
     </dl>
 
     <table v-if="links.length">

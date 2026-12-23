@@ -86,7 +86,7 @@
         </header>
 
         <div class="device-map-shell" :style="deviceMapShellStyle">
-          <img class="device-map-image" :src="baseMap" alt="" />
+          <img class="device-map-image" :src="siteImage(mapLabel, currentScenario?.disaster_type)" alt="" />
           <div v-if="mapTiles.length" class="device-tile-map" aria-hidden="true">
             <img
               v-for="tile in mapTiles"
@@ -560,7 +560,7 @@
 </template>
 
 <script setup>
-import baseMap from "../assets/scene/base-map.jpg";
+import { siteImage } from "../utils/siteImage";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import axios from "axios";
 
@@ -2090,7 +2090,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-color: #b3c2bb transparent;
+  scrollbar-color: #46555b transparent;
   scrollbar-width: thin;
 }
 
@@ -2435,7 +2435,7 @@ button:disabled {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: saturate(1.04) contrast(0.98);
+  filter: brightness(.82) saturate(.9);
   transform: scale(var(--device-map-bg-scale));
   transform-origin: 50% 50%;
 }

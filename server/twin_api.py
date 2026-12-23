@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
+from fidelity.hazards import compare as compare_hazards
 from linksim import ENGINE_VERSION
 from linksim.engine import KINDS, World, replay_world, standard_world
 from linksim.links import calibration
@@ -173,7 +174,7 @@ class TwinHub:
 
 def read_results() -> Dict[str, Any]:
     out: Dict[str, Any] = {}
-    for name in ("field", "stack", "live"):
+    for name in ("field", "stack", "live", "strategy"):
         path = RESULTS / f"{name}.json"
         try:
             out[name] = json.loads(path.read_text(encoding="utf-8"))
@@ -292,7 +293,7 @@ def create_router(replays) -> APIRouter:
     def fidelity_summary() -> Dict[str, Any]:
         protocol = json.loads((RESULTS.parent / "protocol.json").read_text(encoding="utf-8"))
         sources = json.loads((RESULTS.parent / "data" / "sources.json").read_text(encoding="utf-8"))
-        return {"engine": ENGINE_VERSION, "protocol": protocol, "results": read_results(), "calibration": calibration(),
+        return {"engine": ENGINE_VERSION, "protocol": protocol, "results": read_results(), "calibration": calibration(), "hazards": compare_hazards(),
                 "sources": {k: {f: v.get(f) for f in ("title", "url", "licence", "authors", "records", "spots", "probes", "retrieved")} for k, v in sources.items()}}
 
     probe = {"running": False, "error": None}

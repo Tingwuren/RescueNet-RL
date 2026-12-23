@@ -23,8 +23,8 @@
         <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" preserveAspectRatio="none">
           <defs>
             <linearGradient id="areaGradient" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stop-color="#1890ff" stop-opacity="0.4" />
-              <stop offset="100%" stop-color="#1890ff" stop-opacity="0.05" />
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.4" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.05" />
             </linearGradient>
           </defs>
           <path
@@ -38,7 +38,7 @@
             v-if="coverageLinePath"
             :d="coverageLinePath"
             fill="none"
-            stroke="#1890ff"
+            stroke="var(--accent)"
             stroke-width="2"
           />
         </svg>
@@ -63,8 +63,8 @@
         <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" preserveAspectRatio="none">
           <defs>
             <linearGradient id="broadcastGradient" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stop-color="#409eff" stop-opacity="0.4" />
-              <stop offset="100%" stop-color="#409eff" stop-opacity="0.05" />
+              <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.4" />
+              <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.05" />
             </linearGradient>
           </defs>
           <path
@@ -78,7 +78,7 @@
             v-if="broadcastLinePath"
             :d="broadcastLinePath"
             fill="none"
-            stroke="#409eff"
+            stroke="var(--accent)"
             stroke-width="2"
           />
         </svg>
@@ -328,7 +328,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
   display: flex;
   flex-direction: column;
   gap: 16px;
-  color: #0f172a;
+  color: var(--text-1);
 }
 
 .monitor__status {
@@ -342,21 +342,21 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #64748b;
+  color: var(--text-2);
 }
 
 .monitor__value {
   margin: 2px 0 0;
   font-size: 18px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-1);
 }
 
 .monitor__status > div {
   padding: 14px;
   border-radius: 14px;
   border: 1px solid rgba(57, 97, 246, 0.16);
-  background: rgba(231, 238, 255, 0.5);
+  background: var(--accent-soft);
 }
 
 .monitor__events {
@@ -373,7 +373,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
 
 .console__header span {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-2);
 }
 
 .monitor__charts {
@@ -386,7 +386,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
   border: 1px solid rgba(100, 116, 139, 0.2);
   border-radius: 12px;
   padding: 12px;
-  background: rgba(255, 255, 255, 0.86);
+  background: var(--panel);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -399,7 +399,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
 }
 
 .chart__hint {
-  color: #64748b;
+  color: var(--text-2);
 }
 
 .chart__viewport {
@@ -420,19 +420,19 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
   height: 10px;
   border-radius: 999px;
   transform: translate(-50%, -50%);
-  border: 2px solid rgba(255, 255, 255, 0.95);
-  stroke: rgba(255, 255, 255, 0.95);
+  border: 2px solid var(--panel);
+  stroke: var(--panel);
   stroke-width: 1.4;
   box-shadow: 0 3px 8px rgba(15, 23, 42, 0.18);
   pointer-events: none;
 }
 
 .chart-point--coverage {
-  background: #1890ff;
+  background: var(--accent);
 }
 
 .chart-point--broadcast {
-  background: #409eff;
+  background: var(--accent);
 }
 
 .monitor__event-list {
@@ -453,7 +453,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
 .console__line {
   margin: 0;
   padding: 3px 0;
-  color: #dbeafe;
+  color: var(--accent-line);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -463,7 +463,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
 .console__line::before {
   content: ">";
   margin-right: 8px;
-  color: #1890ff;
+  color: var(--accent);
 }
 
 .console__placeholder {
@@ -472,7 +472,7 @@ const consoleLines = computed(() => props.events.map(formatConsoleLine).slice(-8
 
 .monitor__placeholder {
   margin: 0;
-  color: #64748b;
+  color: var(--text-2);
 }
 
 @media (max-width: 720px) {
