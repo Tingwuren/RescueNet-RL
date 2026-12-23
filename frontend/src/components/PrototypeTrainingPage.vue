@@ -2,7 +2,7 @@
   <div class="training-page">
 
     <main class="training-shell" aria-label="模型训练">
-      <div class="training-shell__scroll" :style="{ height: `${pageHeight}px` }">
+      <div class="training-shell__scroll">
         <div class="page-title">
           <h1>模型训练</h1>
         </div>
@@ -13,6 +13,8 @@
           {{ loadError || actionError }}
         </div>
 
+        <div class="bench">
+        <div class="bench__main">
         <section class="module-panel scenario-panel" aria-label="场景录入">
           <header class="module-heading">
             <div>
@@ -315,6 +317,8 @@
           </div>
         </section>
 
+        </div>
+        <aside class="bench__run" aria-label="训练执行">
         <div class="action-bar">
           <span class="run-state">当前状态：{{ statusLabel(runStatus) }}</span>
           <span v-if="modelParameterCount != null">模型参数：{{ modelParameterCount.toLocaleString('zh-CN') }} / 要求 ≥ 5,000,000</span>
@@ -370,6 +374,8 @@
             <TrainingMonitor :events="eventLog" :status="runStatus" :show-terminal="false" />
           </div>
         </section>
+        </aside>
+        </div>
       </div>
     </main>
 
@@ -1035,8 +1041,6 @@ const evaluationProtocol = computed(() =>
 const selectedScenarioLabel = computed(() =>
   selectedScenario.value ? displayScenarioWithSeverity(selectedScenario.value) : "未加载"
 );
-const visibleDeviceRowsForLayout = computed(() => Math.min(accessDevices.value.length, 6));
-const pageHeight = computed(() => 2450 + Math.max(0, visibleDeviceRowsForLayout.value - 2) * 38);
 
 const gridBounds = computed(() => {
   const rows = Math.max(1, Number(selectedScenario.value?.region_grid?.rows || selectedScenario.value?.grid_size || 24));

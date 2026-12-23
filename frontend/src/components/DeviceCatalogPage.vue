@@ -2,7 +2,7 @@
   <div class="device-state-page">
 
     <main class="device-shell" aria-label="场景设备管理">
-      <div class="device-shell__scroll" :style="{ height: `${pageHeight}px` }">
+      <div class="device-shell__scroll">
       <div class="page-title">
         <h1>设备管理</h1>
       </div>
@@ -68,7 +68,7 @@
         </div>
         <div class="capability-overview" aria-label="通信与播发能力">
           <p>支持通信制式（{{ currentScenario?.communication_modes?.length || 0 }} 类）：{{ (currentScenario?.communication_modes || []).map(item => item.label || item.key).join(' / ') }}</p>
-          <div><span v-for="mode in ['用户直连','中继转发','单播','组播','广播播发']" :key="mode">{{ mode }} · 支持独立配置与执行</span></div>
+          <div><span v-for="mode in ['用户直连','中继转发','单播','组播','广播播发']" :key="mode">{{ mode }}</span></div>
           <p>直连：站点到用户；中继：站点经中继用户建立两跳链路，共享回传容量。单播每次向一名用户播发；组播按四个用户组轮转；广播面向覆盖范围内全部用户。可在策略测试页切换并查看接收人数及逐步记录。</p>
         </div>
       </section>
@@ -86,7 +86,7 @@
         </header>
 
         <div class="device-map-shell" :style="deviceMapShellStyle">
-          <img class="device-map-image" :src="siteImage(mapLabel, currentScenario?.disaster_type)" alt="" />
+          <img :class="['device-map-image', { 'site-photo--coast': /typhoon|台风/.test(`${mapLabel} ${currentScenario?.disaster_type}`) }]" :src="siteImage(mapLabel, currentScenario?.disaster_type)" alt="" />
           <div v-if="mapTiles.length" class="device-tile-map" aria-hidden="true">
             <img
               v-for="tile in mapTiles"
@@ -97,7 +97,7 @@
               draggable="false"
             />
             <span class="device-tile-map__label">{{ mapLabel }}</span>
-            <span class="device-tile-map__attribution">Imagery: Esri, Vantor, Earthstar Geographics, GIS User Community</span>
+            <span class="device-tile-map__attribution">卫星影像：Copernicus Sentinel-2</span>
           </div>
           <div class="device-map-layer" aria-label="用户与基站节点">
             <span
@@ -1177,7 +1177,6 @@ const mapLegendItems = computed(() => {
   ];
 });
 
-const pageHeight = computed(() => 3480 + Math.max(0, Math.ceil(devices.value.length / 16)) * 28);
 
 const appendDeviceTerminalLine = (message, options = {}) => {
   if (!message) return;

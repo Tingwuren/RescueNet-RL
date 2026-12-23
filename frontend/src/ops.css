@@ -1,0 +1,91 @@
+/* One workbench layout for the operation pages.  Their own styles were drawn for a fixed 1920 px artboard;
+   the .shell__stage prefix lets these rules win without touching each file. */
+#app .shell__stage :is(.training-page, .strategy-tester, .device-state-page, .link-simulation) { width: 100%; height: 100%; min-height: 0; background: var(--bg-0); }
+#app .shell__stage :is(.training-shell, .strategy-panel, .device-shell, .link-panel) { left: 0; top: 0; width: 100%; height: 100%; padding: 0 40px 48px; }
+#app .shell__stage :is(.training-shell__scroll, .strategy-panel__scroll, .device-shell__scroll, .link-panel__scroll) { width: 100%; height: auto; padding: 72px 0 0; }
+
+/* heading line */
+#app .shell__stage :is(.page-title, .strategy-title, .link-title) { left: 0; top: 18px; width: auto; height: 36px; }
+#app .shell__stage :is(.page-title, .strategy-title, .link-title) h1 { position: static; width: auto; color: var(--ink-1); font-size: 24px; line-height: 36px; }
+#app .shell__stage .record-button { left: auto; right: 0; top: 18px; width: auto; height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--ink-1); font-size: 15px; }
+#app .shell__stage .record-button:hover { border-color: var(--azurite); color: var(--azurite); }
+
+/* two columns: work on the left, the controls that run it stay in view on the right */
+#app .bench { display: grid; grid-template-columns: minmax(0, 1fr) 620px; align-items: start; gap: 40px; }
+#app .bench__main, #app .bench__run { display: grid; min-width: 0; gap: 34px; }
+#app .bench__run { position: sticky; top: 0; max-height: 100vh; overflow: auto; padding: 22px 24px 26px; background: var(--bg-1); border-radius: 6px; scrollbar-width: thin; }
+
+/* sections are separated by space and one rule, not by boxes in boxes */
+#app .shell__stage .module-panel { position: static; width: 100%; height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+#app .shell__stage .module-heading { min-height: 38px; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft); }
+#app .shell__stage .module-heading i { display: none; }
+#app .shell__stage .module-heading h2 { font-size: 18px; font-weight: 700; }
+#app .shell__stage :is(.dataset-choice, .severity-insight-card, .scenario-description-card, .device-access-card) { padding: 0; border: 0; border-radius: 0; background: none; }
+
+/* pickers become joined strips */
+#app .shell__stage .dataset-controls { grid-template-columns: 5fr 4fr; gap: 28px; }
+#app .shell__stage .dataset-choice__label { margin-bottom: 8px; color: var(--ink-2); font-size: 14px; font-weight: 400; }
+#app .shell__stage .dataset-option-grid { gap: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+#app .shell__stage .dataset-option-card { min-height: 62px; padding: 9px 14px; border: 0; border-right: 1px solid var(--line-soft); border-radius: 0; background: none; }
+#app .shell__stage .dataset-option-card:last-child { border-right: 0; }
+#app .shell__stage .dataset-option-card:hover:not(:disabled) { background: rgba(255, 255, 255, .05); }
+#app .shell__stage .dataset-option-card--active { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--azurite); }
+#app .shell__stage .dataset-option-card__name { font-size: 16px; }
+#app .shell__stage .dataset-option-card__desc { color: var(--ink-3); font-size: 13px; line-height: 18px; }
+#app .bench__run .dataset-controls { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#app .bench__run .dataset-option-card { min-height: 0; padding: 9px 6px; text-align: center; }
+#app .bench__run .dataset-option-grid--scenario .dataset-option-card__desc { display: none; }
+
+/* figures sit on one line of text, no tiles */
+#app .shell__stage .summary-grid { display: flex; gap: 56px; margin-top: 22px; }
+#app .shell__stage .summary-grid article { min-height: 0; padding: 0; border: 0; background: none; }
+#app .shell__stage .severity-insight-card { margin-top: 20px; }
+#app .shell__stage .severity-insight-card__title { display: none; }
+#app .shell__stage .severity-insight-grid { display: flex; gap: 56px; }
+#app .shell__stage .severity-insight-grid > * { padding: 0; border: 0; background: none; }
+#app .shell__stage :is(.scenario-description-card, .device-access-card) { margin-top: 26px; }
+
+/* algorithm and reward choices */
+#app .shell__stage :is(.algorithm-card, .reward-card) { min-height: 0; padding: 11px 14px; border-radius: 4px; background: none; }
+#app .shell__stage :is(.algorithm-card--active, .reward-card--active) { border-color: var(--azurite); background: var(--accent-soft); }
+#app .shell__stage .action-bar { display: grid; width: 100%; padding: 0; gap: 10px; }
+#app .shell__stage :is(.train-button, .algorithm-start-button) { width: 100%; height: 48px; border-radius: 4px; background: var(--azurite); color: var(--accent-ink); font-size: 17px; font-weight: 700; }
+#app .shell__stage .train-button--stop { background: #c23d29; color: #fff; }
+#app .bench__run .algorithm-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+#app .bench__run .algorithm-card-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* strategy map: drawn at 1618 px, scaled to its column */
+#app .bench__main .map-shell { position: relative; left: 0; top: 0; zoom: .727; }
+#app .shell__stage .map-shell .info-pill { border: 0; background: none; color: var(--ink-2); font-size: 19px; text-align: left; }
+#app .shell__stage .map-shell .scene-tab { font-size: 17px; white-space: nowrap; }
+#app .shell__stage .map-shell { overflow: hidden; }
+#app .site-photo--coast { transform: scale(1.75); transform-origin: 0 72%; clip-path: inset(30.8% 42.86% 12% 0); }
+#app .shell__stage .result-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+
+#app .bench > *, #app .bench__run > *, #app .bench__main > * { min-width: 0; }
+#app .bench__run .module-heading { flex-wrap: wrap; row-gap: 8px; }
+#app .bench__run .module-heading > div:first-child { flex: 1 1 100%; flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+#app .shell__stage .module-heading h2 { white-space: nowrap; }
+#app .bench__run .module-heading p { min-width: 0; overflow-wrap: anywhere; white-space: normal; color: var(--ink-3); }
+#app .bench__run .primary-scenario-controls { grid-template-columns: minmax(0, 1fr); grid-template-areas: "scenario" "severity"; }
+#app .bench__run .algorithm-card { padding: 10px 12px; text-align: left; }
+#app .bench__run .algorithm-card__name { white-space: normal; font-size: 15px; line-height: 1.4; }
+#app .bench__run .action-bar { justify-content: stretch; justify-items: stretch; }
+#app .bench__run .run-state { color: var(--ink-1); font-weight: 500; }
+#app .bench__run .training-estimate-panel { margin: 0; }
+#app .shell__stage .execution-config { padding: 0; border: 0; background: none; }
+#app .shell__stage .map-legend { background: rgba(7, 11, 13, .78); color: var(--ink-1); }
+#app .shell__stage .tile-map__label { color: var(--ink-1); }
+
+/* device and link pages: same flat sections */
+#app .shell__stage :is(.scenario-select-panel, .device-map-panel, .workbench, .device-param-panel, .tracking-terminal-panel, .link-workbench) { width: 100%; margin: 0 0 40px; padding: 0; border: 0; background: none; box-shadow: none; }
+#app .shell__stage .link-workbench .control-card { padding: 0 0 20px; border: 0; background: none; box-shadow: none; }
+#app .shell__stage .link-workbench .terminal-section { padding: 0; border: 0; background: none; }
+#app .shell__stage .device-map-shell { zoom: 1.137; }
+
+@media (max-width: 1200px) { #app .bench { grid-template-columns: minmax(0, 1fr); } #app .bench__run { position: static; max-height: none; } }
+#app .shell__stage .device-tile-map span { color: var(--ink-1); }
+#app .bench__run .algorithm-start-button { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 18px var(--bg-1); }
+#app .bench__run { max-height: calc(100vh - var(--nav)); }
+#app .bench__run .module-heading p { margin-left: 0; padding-left: 0; }
+#app .bench__run .algorithm-panel .module-heading, #app .bench__run .module-panel--algorithm .module-heading { border-bottom: 0; margin-bottom: 4px; }

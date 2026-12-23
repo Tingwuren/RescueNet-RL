@@ -2,9 +2,9 @@
   <div class="strategy-tester">
 
     <main class="strategy-panel" aria-label="策略测试">
-      <div class="strategy-panel__scroll" :style="{ height: `${strategyPanelHeight}px` }">
+      <div class="strategy-panel__scroll">
       <div class="strategy-title">
-        <h1>策略测试</h1>
+        <h1>策略仿真</h1>
       </div>
 
       <button
@@ -18,7 +18,9 @@
         测试记录
       </button>
 
-      <section class="map-shell" :style="{ top: `${mapPanelTop}px` }" aria-label="策略测试地图">
+      <div class="bench">
+      <div class="bench__main">
+      <section class="map-shell" aria-label="策略测试地图">
         <button
           type="button"
           :class="['scene-tab', 'scene-tab--imported', { 'scene-tab--active': activeSceneTab === 'imported' }]"
@@ -37,7 +39,7 @@
         <div class="info-pill info-pill--region" :title="regionText">{{ regionText }}</div>
         <div class="info-pill info-pill--span" :title="spanText">{{ spanText }}</div>
 
-        <img class="satellite-map" :src="siteImage(currentScenario.disaster_type, scenarioName)" alt="" />
+        <img :class="['satellite-map', { 'site-photo--coast': /typhoon|台风/.test(`${currentScenario.disaster_type} ${scenarioName}`) }]" :src="siteImage(currentScenario.disaster_type, scenarioName)" alt="" />
         <div v-if="mapTiles.length" class="tile-map" aria-hidden="true">
           <img
             v-for="tile in mapTiles"
@@ -48,7 +50,7 @@
             draggable="false"
           />
           <span class="tile-map__label">{{ mapLabel }}</span>
-          <span class="tile-map__attribution">Imagery: Esri, Vantor, Earthstar Geographics, GIS User Community</span>
+          <span class="tile-map__attribution">卫星影像：Copernicus Sentinel-2，底图示意灾例所在地</span>
         </div>
         <div class="node-layer" aria-label="地图节点">
           <span
@@ -113,14 +115,136 @@
           <strong>{{ summary.stations }}</strong>
         </div>
       </section>
+      <section
+        class="module-panel module-panel--device"
+      >
+        <header class="module-heading">
+          <div>
+            <i></i>
+            <h2>残余基站 / 设备接入</h2>
+            <p>{{ deviceSummaryLabel }}</p>
+          </div>
+          <div class="module-actions">
+            <button
+              type="button"
+              class="ghost-button ghost-button--danger"
+              :disabled="isRunning || isLoading || isClearingResidualNetwork || !scenarioName || !activeAppliedDeviceRows.length"
+              @click="clearTestingResidualNetwork"
+            >
+              {{ isClearingResidualNetwork ? "清空中..." : "清空残余网络" }}
+            </button>
+            <button type="button" class="primary-button" :disabled="isRunning || !hasImportedScene || isLoading || isClearingResidualNetwork" @click="addDeviceSlot">添加基站</button>
+          </div>
+        </header>
 
-      <transition name="status-fade">
-        <div v-if="statusMessage" :class="['status-toast', `status-toast--${statusTone}`]">
-          {{ statusMessage }}
+        <div class="device-table">
+          <div class="device-table__head">
+            <span>序号</span><span>接入设备</span><span>通信方式</span><span>关键参数</span><span>数量</span><span>x（行）</span><span>y（列）</span><span>状态</span><span>操作</span>
+          </div>
+          <div v-for="(row, index) in appliedDeviceRows" :key="row.deviceId" class="device-table__row">
+            <span>{{ index + 1 }}</span>
+            <select v-model="row.baseStationName" :disabled="isRunning || isLoading" aria-label="基站类型" @change="changeDeviceType(row)"><option v-for="station in currentScenario?.base_stations || []" :key="station.name" :value="station.name">{{ station.label }}</option></select>
+            <span class="station-mode-cell"><small>支持模式：{{ stationModes(row).join(' / ') }}</small><label>激活模式<select v-model="row.mode" :disabled="isRunning || isLoading" aria-label="激活模式" @change="syncScenarioBaseStations"><option v-for="mode in stationModes(row)" :key="mode" :value="mode">{{ mode }}</option></select></label></span>
+            <span>{{ formatDeviceParams(row) }}</span>
+            <input v-model.number="row.quantity" :disabled="isRunning || isLoading" type="number" min="1" @change="syncScenarioBaseStations" />
+            <input v-model.number="row.x" :disabled="isRunning || isLoading" type="number" min="0" :max="gridBounds.maxX" @change="syncScenarioBaseStations" />
+            <input v-model.number="row.y" :disabled="isRunning || isLoading" type="number" min="0" :max="gridBounds.maxY" @change="syncScenarioBaseStations" />
+            <span class="device-state">{{ row.enabled ? row.status || "已接入" : "未启用" }}</span>
+            <button type="button" class="danger-link" :disabled="isRunning || isLoading" @click="removeDeviceSlot(row.deviceId)">移除</button>
+          </div>
+          <p v-if="!hasImportedScene" class="empty-note">
+            场景尚未导入，场景就绪后会显示已有基站并允许配置设备接入。
+          </p>
+          <p v-else-if="!appliedDeviceRows.length" class="empty-note">
+            暂无设备接入，当前测试将按无残余网络执行；点击“添加设备”可重新接入 1 台设备。
+          </p>
         </div>
-      </transition>
+      </section>
+      <section class="module-panel module-panel--result">
+        <header class="module-heading">
+          <div>
+            <i></i>
+            <h2>实时终端输出</h2>
+          </div>
+        </header>
 
-      <section class="module-panel module-panel--scenario" :style="{ height: `${scenarioPanelHeight}px` }">
+        <div class="result-layout">
+          <StreamingTerminal
+            title="实时终端输出"
+            subtitle="实时输出场景同步、设备配置、模型推理和后端流式测试结果。"
+            :lines="strategyTerminalLines"
+            :status="terminalStatus"
+            placeholder="等待策略测试输出..."
+            exportable
+            clearable
+            @export="downloadTerminalLog"
+            @clear="clearTerminalLog"
+          />
+
+          <div class="result-box">
+            <ExecutionEvidence :evidence="executionEvidence" />
+            <div class="result-metrics">
+              <span><small>平均奖励</small><strong>{{ formatMetric(simulationResult?.avg_reward, 2) }}</strong></span>
+              <span><small>平均覆盖率</small><strong>{{ formatPercent(simulationResult?.avg_final_coverage) }}</strong></span>
+              <span><small>广播覆盖</small><strong>{{ formatPercent(finalState.broadcast_ratio) }}</strong></span>
+              <span><small>剩余预算</small><strong>{{ formatMetric(finalState.remaining_budget, 1) }}</strong></span>
+            </div>
+
+            <div v-if="stationRecoverySummary" class="recovery-card">
+              <div class="recovery-card__title">
+                <strong>原始站点恢复过程</strong>
+                <span>保留 {{ formatInteger(stationRecoverySummary.preserved_original_stations) }} 个原始站点</span>
+              </div>
+              <div class="recovery-card__metrics">
+                <span><small>恢复前</small><strong>{{ stationRecoveryStatusText(stationRecoverySummary.before) }}</strong></span>
+                <span><small>部署后</small><strong>{{ stationRecoveryStatusText(stationRecoverySummary.after) }}</strong></span>
+                <span><small>恢复在线</small><strong>{{ formatInteger(stationRecoverySummary.restored_to_active) }}</strong></span>
+                <span><small>部署新增</small><strong>{{ formatInteger(stationRecoverySummary.new_deployments) }}</strong></span>
+              </div>
+              <div v-if="stationRecoveryEvents.length" class="recovery-card__events">
+                <span v-for="event in stationRecoveryEvents" :key="event.station_key">
+                  {{ recoveryEventText(event) }}
+                </span>
+              </div>
+            </div>
+
+            <div class="export-card">
+              <strong>场景导出</strong>
+              <p>受灾场景文件：{{ sceneExport?.disaster_scene_path || "--" }}</p>
+              <p>部署后场景文件：{{ sceneExport?.deployment_scene_path || "--" }}</p>
+              <p>部署方案文件：{{ sceneExport?.deployment_plan_path || "--" }}</p>
+              <div class="module-actions">
+                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.disaster_scene" @click="downloadSceneExport('disaster_scene')">
+                  导出灾害初始场景
+                </button>
+                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.deployment_plan" @click="downloadSceneExport('deployment_plan')">
+                  下载部署方案文件
+                </button>
+                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.deployment_scene" @click="downloadSceneExport('deployment_scene')">导出部署后场景</button>
+                <button type="button" class="ghost-button ghost-button--blue" :disabled="!simulationResult" @click="downloadJson(simulationResult, `${scenarioName}_result.json`)">导出完整测试结果</button>
+                <a v-if="simulationResult?.replay_session_id" class="replay-button" :href="`#/replay?replay_id=${simulationResult.replay_session_id}`">前往回放页选择本次测试结果</a>
+              </div>
+            </div>
+
+            <div class="result-table">
+              <div class="result-table__head">
+                <span>ID</span><span>位置 / 区域</span><span>需求</span><span>连接状态</span><span>广播</span>
+              </div>
+              <div v-for="device in resultDeviceRows" :key="device.id" class="result-table__row">
+                <span>{{ device.id }}</span>
+                <span>{{ formatDeviceLocation(device) }}</span>
+                <span>{{ formatMetric(device.demand, 1) }} Mbps</span>
+                <span>{{ device.connected ? "在线" : "离线" }}</span>
+                <span>{{ device.broadcast_served ? "已覆盖" : "未覆盖" }}</span>
+              </div>
+              <p v-if="!resultDeviceRows.length" class="empty-note">暂无测试结果明细。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      </div>
+      <aside class="bench__run" aria-label="场景与策略">
+      <section class="module-panel module-panel--scenario">
         <header class="module-heading">
           <div>
             <i></i>
@@ -310,55 +434,7 @@
           </aside>
         </div>
       </section>
-
-      <section
-        class="module-panel module-panel--device"
-        :style="{ top: `${devicePanelTop}px`, height: `${devicePanelHeight}px` }"
-      >
-        <header class="module-heading">
-          <div>
-            <i></i>
-            <h2>残余基站 / 设备接入</h2>
-            <p>{{ deviceSummaryLabel }}</p>
-          </div>
-          <div class="module-actions">
-            <button
-              type="button"
-              class="ghost-button ghost-button--danger"
-              :disabled="isRunning || isLoading || isClearingResidualNetwork || !scenarioName || !activeAppliedDeviceRows.length"
-              @click="clearTestingResidualNetwork"
-            >
-              {{ isClearingResidualNetwork ? "清空中..." : "清空残余网络" }}
-            </button>
-            <button type="button" class="primary-button" :disabled="isRunning || !hasImportedScene || isLoading || isClearingResidualNetwork" @click="addDeviceSlot">添加基站</button>
-          </div>
-        </header>
-
-        <div class="device-table">
-          <div class="device-table__head">
-            <span>序号</span><span>接入设备</span><span>通信方式</span><span>关键参数</span><span>数量</span><span>x（行）</span><span>y（列）</span><span>状态</span><span>操作</span>
-          </div>
-          <div v-for="(row, index) in appliedDeviceRows" :key="row.deviceId" class="device-table__row">
-            <span>{{ index + 1 }}</span>
-            <select v-model="row.baseStationName" :disabled="isRunning || isLoading" aria-label="基站类型" @change="changeDeviceType(row)"><option v-for="station in currentScenario?.base_stations || []" :key="station.name" :value="station.name">{{ station.label }}</option></select>
-            <span class="station-mode-cell"><small>支持模式：{{ stationModes(row).join(' / ') }}</small><label>激活模式<select v-model="row.mode" :disabled="isRunning || isLoading" aria-label="激活模式" @change="syncScenarioBaseStations"><option v-for="mode in stationModes(row)" :key="mode" :value="mode">{{ mode }}</option></select></label></span>
-            <span>{{ formatDeviceParams(row) }}</span>
-            <input v-model.number="row.quantity" :disabled="isRunning || isLoading" type="number" min="1" @change="syncScenarioBaseStations" />
-            <input v-model.number="row.x" :disabled="isRunning || isLoading" type="number" min="0" :max="gridBounds.maxX" @change="syncScenarioBaseStations" />
-            <input v-model.number="row.y" :disabled="isRunning || isLoading" type="number" min="0" :max="gridBounds.maxY" @change="syncScenarioBaseStations" />
-            <span class="device-state">{{ row.enabled ? row.status || "已接入" : "未启用" }}</span>
-            <button type="button" class="danger-link" :disabled="isRunning || isLoading" @click="removeDeviceSlot(row.deviceId)">移除</button>
-          </div>
-          <p v-if="!hasImportedScene" class="empty-note">
-            场景尚未导入，场景就绪后会显示已有基站并允许配置设备接入。
-          </p>
-          <p v-else-if="!appliedDeviceRows.length" class="empty-note">
-            暂无设备接入，当前测试将按无残余网络执行；点击“添加设备”可重新接入 1 台设备。
-          </p>
-        </div>
-      </section>
-
-      <section class="module-panel module-panel--algorithm" :style="{ top: `${algorithmPanelTop}px` }">
+      <section class="module-panel module-panel--algorithm">
         <header class="module-heading">
           <div>
             <i></i>
@@ -392,89 +468,18 @@
           </button>
         </div>
       </section>
+      </aside>
+      </div>
 
-      <section class="module-panel module-panel--result" :style="{ top: `${resultPanelTop}px` }">
-        <header class="module-heading">
-          <div>
-            <i></i>
-            <h2>实时终端输出</h2>
-          </div>
-        </header>
-
-        <div class="result-layout">
-          <StreamingTerminal
-            title="实时终端输出"
-            subtitle="实时输出场景同步、设备配置、模型推理和后端流式测试结果。"
-            :lines="strategyTerminalLines"
-            :status="terminalStatus"
-            placeholder="等待策略测试输出..."
-            exportable
-            clearable
-            @export="downloadTerminalLog"
-            @clear="clearTerminalLog"
-          />
-
-          <div class="result-box">
-            <ExecutionEvidence :evidence="executionEvidence" />
-            <div class="result-metrics">
-              <span><small>平均奖励</small><strong>{{ formatMetric(simulationResult?.avg_reward, 2) }}</strong></span>
-              <span><small>平均覆盖率</small><strong>{{ formatPercent(simulationResult?.avg_final_coverage) }}</strong></span>
-              <span><small>广播覆盖</small><strong>{{ formatPercent(finalState.broadcast_ratio) }}</strong></span>
-              <span><small>剩余预算</small><strong>{{ formatMetric(finalState.remaining_budget, 1) }}</strong></span>
-            </div>
-
-            <div v-if="stationRecoverySummary" class="recovery-card">
-              <div class="recovery-card__title">
-                <strong>原始站点恢复过程</strong>
-                <span>保留 {{ formatInteger(stationRecoverySummary.preserved_original_stations) }} 个原始站点</span>
-              </div>
-              <div class="recovery-card__metrics">
-                <span><small>恢复前</small><strong>{{ stationRecoveryStatusText(stationRecoverySummary.before) }}</strong></span>
-                <span><small>部署后</small><strong>{{ stationRecoveryStatusText(stationRecoverySummary.after) }}</strong></span>
-                <span><small>恢复在线</small><strong>{{ formatInteger(stationRecoverySummary.restored_to_active) }}</strong></span>
-                <span><small>部署新增</small><strong>{{ formatInteger(stationRecoverySummary.new_deployments) }}</strong></span>
-              </div>
-              <div v-if="stationRecoveryEvents.length" class="recovery-card__events">
-                <span v-for="event in stationRecoveryEvents" :key="event.station_key">
-                  {{ recoveryEventText(event) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="export-card">
-              <strong>场景导出</strong>
-              <p>受灾场景文件：{{ sceneExport?.disaster_scene_path || "--" }}</p>
-              <p>部署后场景文件：{{ sceneExport?.deployment_scene_path || "--" }}</p>
-              <p>部署方案文件：{{ sceneExport?.deployment_plan_path || "--" }}</p>
-              <div class="module-actions">
-                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.disaster_scene" @click="downloadSceneExport('disaster_scene')">
-                  导出灾害初始场景
-                </button>
-                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.deployment_plan" @click="downloadSceneExport('deployment_plan')">
-                  下载部署方案文件
-                </button>
-                <button type="button" class="ghost-button ghost-button--blue" :disabled="!sceneExport?.deployment_scene" @click="downloadSceneExport('deployment_scene')">导出部署后场景</button>
-                <button type="button" class="ghost-button ghost-button--blue" :disabled="!simulationResult" @click="downloadJson(simulationResult, `${scenarioName}_result.json`)">导出完整测试结果</button>
-                <a v-if="simulationResult?.replay_session_id" class="replay-button" :href="`#/replay?replay_id=${simulationResult.replay_session_id}`">前往回放页选择本次测试结果</a>
-              </div>
-            </div>
-
-            <div class="result-table">
-              <div class="result-table__head">
-                <span>ID</span><span>位置 / 区域</span><span>需求</span><span>连接状态</span><span>广播</span>
-              </div>
-              <div v-for="device in resultDeviceRows" :key="device.id" class="result-table__row">
-                <span>{{ device.id }}</span>
-                <span>{{ formatDeviceLocation(device) }}</span>
-                <span>{{ formatMetric(device.demand, 1) }} Mbps</span>
-                <span>{{ device.connected ? "在线" : "离线" }}</span>
-                <span>{{ device.broadcast_served ? "已覆盖" : "未覆盖" }}</span>
-              </div>
-              <p v-if="!resultDeviceRows.length" class="empty-note">暂无测试结果明细。</p>
-            </div>
-          </div>
+      <transition name="status-fade">
+        <div v-if="statusMessage" :class="['status-toast', `status-toast--${statusTone}`]">
+          {{ statusMessage }}
         </div>
-      </section>
+      </transition>
+
+
+
+
       </div>
     </main>
 
@@ -748,14 +753,6 @@ const MARKER_AREA = {
   height: 610,
 };
 
-const SCENARIO_PANEL_TOP = 84;
-const SCENARIO_PANEL_HEIGHT = 1060;
-const MAP_PANEL_GAP = 12;
-const MAP_PANEL_TOP = SCENARIO_PANEL_TOP + SCENARIO_PANEL_HEIGHT + MAP_PANEL_GAP;
-const MAP_PANEL_HEIGHT = 798;
-const DEVICE_PANEL_TOP = MAP_PANEL_TOP + MAP_PANEL_HEIGHT + 30;
-const ALGORITHM_PANEL_HEIGHT = 370;
-const RESULT_PANEL_GAP = 22;
 
 const STATION_COLORS = [
   "#2563eb",
@@ -924,7 +921,7 @@ const spanText = computed(() => {
   }
   return `实际跨度：约 ${formatDistance(regionMetrics.value.widthKm)} × ${formatDistance(
     regionMetrics.value.heightKm
-  )} 单网格约 ${formatDistance(regionMetrics.value.cellWidthKm)} × ${formatDistance(regionMetrics.value.cellHeightKm)}（底图示意灾例所在地）`;
+  )} 单网格约 ${formatDistance(regionMetrics.value.cellWidthKm)} × ${formatDistance(regionMetrics.value.cellHeightKm)}`;
 });
 
 const matchingCheckpoint = computed(() =>
@@ -1406,13 +1403,6 @@ const displayMethodText = (value) => String(value || "");
 const deviceOptionLabel = (row) => displayDeviceText(row?.name || row?.stationLabel || row?.deviceType || "设备");
 const isDemoAddedDeviceRow = (row) => deviceOptionLabel(row).includes("演示新增卫星中继设备");
 
-const scenarioPanelHeight = computed(() => showExternalDatasets.value ? SCENARIO_PANEL_HEIGHT + 100 : 240);
-const mapPanelTop = computed(() => SCENARIO_PANEL_TOP + scenarioPanelHeight.value + MAP_PANEL_GAP);
-const devicePanelTop = computed(() => mapPanelTop.value + MAP_PANEL_HEIGHT + 30);
-const devicePanelHeight = computed(() => Math.max(420, 210 + Math.min(appliedDeviceRows.value.length, 6) * 52));
-const algorithmPanelTop = computed(() => devicePanelTop.value + devicePanelHeight.value + RESULT_PANEL_GAP);
-const resultPanelTop = computed(() => algorithmPanelTop.value + ALGORITHM_PANEL_HEIGHT + RESULT_PANEL_GAP);
-const strategyPanelHeight = computed(() => Math.max(2200, resultPanelTop.value + 1300));
 
 const startDisabled = computed(() => isRunning.value || isLoading.value || !hasImportedScene.value || (executionOptions.value.logic_type === "reinforcement_learning" && !matchingCheckpoint.value));
 
